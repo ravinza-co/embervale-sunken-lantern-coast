@@ -8,14 +8,16 @@ import {
   isWater, routeDistanceMetres, scatterWorld, sunShards, totalRouteMetres,
 } from '../game/src/world-map-biomes-landmarks.js';
 import {
-  NPCS, QUESTS, RECIPES, canCraft, craftItem, dialogueFor, heartsText,
-  memoryBadge, npcMood, priceReason, recordNpcMemory, relationshipScore,
+  NPCS, QUESTS, RECIPES, canCraft, craftItem, deedCard, dialogueFor,
+  gossipLine, heartsText, memoryBadge, npcMood, priceReason,
+  recordNpcMemory, relationshipScore,
   spreadGossip, tradePrice, unlockedPerks,
 } from '../game/src/npc-memory-quest-chain.js';
 import {
   applySave, createPlayer, damagePlayer, gainXp, healPlayer, movePlayer,
   serializeSave, useTonic,
 } from '../game/src/player-health-stamina-mount.js';
+import { HOTBAR, HUD_RECTS, questTrackerInfo } from '../game/src/hud-minimap-quest-inventory.js';
 
 test('world is one crossable coast with five biomes and a route', () => {
   assert.equal(BIOMES.length, 5);
@@ -149,4 +151,53 @@ test('save round-trips player, memory, lanterns and shards', () => {
   assert.equal(restored.lanterns[0].lit, true);
   assert.equal(restored.shards.filter((s) => s.taken).length, 3);
   assert.equal(applySave(restored, 'not json'), false);
+});
+
+test('HUD panels never overlap and centre frame stays free', () => {
+  const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  // panels that can be on screen together in a world shot
+  const together = ['topBar', 'minimap', 'mapLabel', 'questTracker', 'memoryBoard',
+    'trade', 'dialogue', 'hotbar', 'mountGauge', 'memoryChip'];
+  for (let i = 0; i < together.length; i++) {
+    for (let j = i + 1; j < together.length; j++) {
+      assert.ok(!overlap(HUD_RECTS[together[i]], HUD_RECTS[together[j]]),
+        `${together[i]} overlaps ${together[j]}`);
+    }
+  }
+  // no world panel intrudes on the centre band where characters stand
+  const centre = { x: 330, y: 120, w: 620, h: 320 };
+  for (const name of ['minimap', 'questTracker', 'memoryBoard', 'trade', 'mountGauge']) {
+    assert.ok(!overlap(HUD_RECTS[name], centre), `${name} intrudes on centre frame`);
+  }
+  assert.ok(HUD_RECTS.topBar.h <= 52, 'top bar stays slim');
+  assert.equal(HOTBAR.length, 7);
+  assert.ok(HOTBAR.every(([, , rarity]) => ['common', 'uncommon', 'rare', 'epic', 'legendary'].includes(rarity)));
+});
+
+test('quest tracker carries objective distance, bearing and reward', () => {
+  const state = {
+    player: { x: 560, y: 1960, inventory: { fish: 0 } },
+    questIndex: 1, questProgress: 1,
+    lanterns: [{ x: 430, y: 2050, lit: true }],
+    npcs: [{ x: 520, y: 2020 }], enemies: [],
+  };
+  const info = questTrackerInfo(state);
+  assert.equal(info.step, '2/5');
+  assert.ok(info.metres > 0 && info.bearing.length >= 1);
+  assert.match(info.reward, /Skiff/);
+  const done = questTrackerInfo({ ...state, questIndex: 5 });
+  assert.equal(done.done, true);
+});
+
+test('deed timeline cards name a consequence, gossip reacts', () => {
+  assert.match(deedCard('saved_skiff').consequence, /Ferry FREE/);
+  assert.match(deedCard('lit_lanterns').consequence, /−20%/);
+  assert.match(deedCard('gave_fish').consequence, /Gift/);
+  for (const deed of ['saved_skiff', 'gave_fish', 'lit_lanterns']) {
+    assert.ok(deedCard(deed).icon && deedCard(deed).label.length > 4);
+  }
+  const kael = { ...NPCS[4], memory: ['heard_of_you'] };
+  assert.match(gossipLine(kael, NPCS[0]), /Mira trusts you/);
+  const hurt = { ...NPCS[1], memory: ['stole'] };
+  assert.match(gossipLine(hurt), /remember a theft/);
 });

@@ -321,14 +321,14 @@ function render() {
   const fx = 760 - cam.x, fy = 1030 - cam.y;
   if (fx > -80 && fy > -80 && fx < 1360 && fy < 800) {
     ctx.font = '40px serif'; ctx.textAlign = 'center'; ctx.fillText('🔥', fx, fy);
-    labelPill(ctx, fx, fy + 30, 'Campfire · press C to craft', '#ffd166');
+    if (!state.staged && distance(p, { x: 760, y: 1030 }) < 460) labelPill(ctx, fx, fy + 30, 'Campfire · press C to craft', '#ffd166');
   }
-  // fishing spots
+  // fishing spots (label only when close, to keep the frame clean)
   for (const spot of FISHING_SPOTS) {
     const x = spot.x - cam.x, y = spot.y - cam.y;
     if (x < -90 || y < -90 || x > 1370 || y > 810) continue;
     ctx.font = '30px serif'; ctx.textAlign = 'center'; ctx.fillText('🎣', x, y + Math.sin(state.time * 2 + x) * 3);
-    labelPill(ctx, x, y + 28, `${spot.name} · F fish`, '#9be7ff');
+    if (!state.staged && distance(p, spot) < 460) labelPill(ctx, x, y + 28, `${spot.name} · F fish`, '#9be7ff');
   }
 
   // skiff + stag + NPCs + enemies + player, sorted by depth
@@ -336,33 +336,47 @@ function render() {
   actors.push({ y: state.skiff.y, draw: () => drawSkiff(ctx, state.skiff.x - cam.x, state.skiff.y - cam.y, 1, state.time) });
   if (!p.mounted) actors.push({ y: state.stag.y, draw: () => {
     drawEmberStag(ctx, state.stag.x - cam.x, state.stag.y - cam.y, 1, state.time * 2, false, false);
-    labelPill(ctx, state.stag.x - cam.x, state.stag.y - cam.y - 132, '🦌 Ember Stag · R ride', '#ffb703');
+    if (distance(p, state.stag) < 560) {
+      labelPill(ctx, state.stag.x - cam.x, state.stag.y - cam.y - 158, '🦌 Ember Stag · R ride', '#ffb703');
+    }
   } });
   for (const npc of state.npcs) {
     actors.push({ y: npc.y, draw: () => {
       drawCharacter(ctx, npc.x - cam.x, npc.y - cam.y, {
         color: npc.color, hat: npc.hat, facing: p.x >= npc.x ? 1 : -1,
-        walkPhase: state.time * 2 + npc.x, moving: false, scale: 1.08,
+        walkPhase: state.time * 2 + npc.x, moving: false, scale: 1.34,
       });
-      labelPill(ctx, npc.x - cam.x, npc.y - cam.y - 92, `${npc.name} · ${npc.mood}`, npc.mood.includes('Trusted') ? '#8ff0b3' : '#fff');
+      // Vista rule (variant A): in staged scenes only the person in
+      // conversation — or one who truly remembers you — carries a name
+      // pill, so the sunset harbour stays the hero. In play, nearby
+      // people are labelled (variant C distance rule).
+      const labelled = distance(p, npc) < 620
+        && (!state.staged || npc === state.nearNpc || /Warm|Trusted|Family/.test(npc.mood));
+      if (labelled) {
+        // full name for the person you are with, short label for bystanders
+        const label = state.nearNpc === npc
+          ? `${npc.name} · ${npc.mood}`
+          : `${npc.name.split(' ')[0]} · ${npc.mood}`;
+        labelPill(ctx, npc.x - cam.x, npc.y - cam.y - (state.nearNpc === npc ? 116 : 148), label, npc.mood.includes('Trusted') ? '#8ff0b3' : '#fff');
+      }
     } });
   }
   for (const e of state.enemies) actors.push({ y: e.y, draw: () => drawEnemy(ctx, e, cam, state.time) });
   actors.push({ y: p.y + 2, draw: () => {
     if (p.mounted) {
       drawEmberStag(ctx, p.x - cam.x, p.y - cam.y, p.facing, p.walkPhase, p.moving || Boolean(state.staged), true);
-      labelPill(ctx, p.x - cam.x, p.y - cam.y - 196, 'YOU · Lantern-Bearer Lv ' + p.level + ' · riding Ember Stag', '#ffe45e');
+      labelPill(ctx, p.x - cam.x, p.y - cam.y - 238, 'YOU · Lantern-Bearer Lv ' + p.level + ' · riding Ember Stag', '#ffe45e');
     } else if (p.sailing) {
       drawCharacter(ctx, p.x - cam.x, p.y - cam.y - 34, {
-        color: '#2e8fb8', hat: '#173f5f', facing: p.facing, walkPhase: p.walkPhase, moving: false, scale: 1.05, lantern: true, sword: true,
+        color: '#2e8fb8', hat: '#173f5f', facing: p.facing, walkPhase: p.walkPhase, moving: false, scale: 1.3, lantern: true, sword: true,
       });
-      labelPill(ctx, p.x - cam.x, p.y - cam.y - 150, 'YOU · sailing Mira’s skiff', '#9be7ff');
+      labelPill(ctx, p.x - cam.x, p.y - cam.y - 178, 'YOU · sailing Mira’s skiff', '#9be7ff');
     } else {
       drawCharacter(ctx, p.x - cam.x, p.y - cam.y, {
         color: '#2e8fb8', hat: '#173f5f', facing: p.facing, walkPhase: p.walkPhase,
-        moving: p.moving, scale: 1.14, lantern: true, sword: true, hurt: p.hurtTimer > 0,
+        moving: p.moving, scale: 1.42, lantern: true, sword: true, hurt: p.hurtTimer > 0,
       });
-      labelPill(ctx, p.x - cam.x, p.y - cam.y - 104, 'YOU · Lantern-Bearer Lv ' + p.level, '#ffe45e');
+      labelPill(ctx, p.x - cam.x, p.y - cam.y - 128, 'YOU · Lv ' + p.level, '#ffe45e');
       if (p.attackTimer > 0.18) {
         ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 7; ctx.lineCap = 'round';
         ctx.beginPath();

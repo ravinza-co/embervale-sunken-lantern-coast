@@ -1,8 +1,10 @@
-// Spectacle layer merged from the competing look variant: harbor festival
-// bunting and pier boats, oasis palms and glass crystals, volcano smoke,
-// glow mushrooms, ground texture, water sparkle, dusk god-rays, early stars,
-// drifting cloud shadows, birds and biome-tinted motes. Deterministic hash
-// keeps texture stable between frames and screenshots.
+// Spectacle layer: a painted VISTA horizon (sky gradient, sun, two parallax
+// mountain ridges, mist) behind every outdoor scene, sunset harbor water
+// with a sun-glitter path and lantern reflections, festival bunting and pier
+// boats, oasis palms and glass crystals, volcano smoke, glow mushrooms,
+// ground texture, dusk god-rays, early stars, drifting cloud shadows, birds
+// and fireflies. Deterministic hash keeps texture stable between frames and
+// screenshots.
 import { biomeAt } from './world-map-biomes-landmarks.js';
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -16,6 +18,107 @@ function glow(ctx, x, y, r, color) {
   const g = ctx.createRadialGradient(x, y, 1, x, y, r);
   g.addColorStop(0, color); g.addColorStop(1, 'rgba(255,209,102,0)');
   ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, r, r, 0, 0, 6.29); ctx.fill();
+}
+
+// --- Vista backdrop -------------------------------------------------------
+// The world is a coast under a horizon, not a flat top-down board: a sky
+// gradient and low sun, a far ridge and a near ridge scrolling at different
+// parallax rates, and a mist band where the ridges meet the playable ground.
+// Ridge character follows the biome under the player (pine ridge at the
+// harbor/pinewood, mesas in the dunes, the Crown cone, misty marsh hills),
+// and the palette follows the day cycle, so dusk at the harbor is a sunset.
+function ridgeLine(ctx, offset, baseY, peakMin, peakMax, seed, flatTop) {
+  ctx.beginPath();
+  ctx.moveTo(-40, baseY + 30);
+  const step = 150;
+  for (let x = -40; x <= 1340; x += step) {
+    const i = Math.floor((x + offset) / step);
+    const peak = peakMin + hash(i * 1.37 + seed) * (peakMax - peakMin);
+    const px = x - (offset % step);
+    if (flatTop) {
+      ctx.lineTo(px, baseY - peak);
+      ctx.lineTo(px + step * 0.62, baseY - peak);
+      ctx.lineTo(px + step, baseY - peak * 0.45);
+    } else {
+      ctx.lineTo(px + step * 0.5, baseY - peak);
+      ctx.lineTo(px + step, baseY - peak * 0.38);
+    }
+  }
+  ctx.lineTo(1340, baseY + 30);
+  ctx.closePath();
+}
+
+export function drawVistaBackdrop(ctx, state, cam) {
+  const day = state.dayTime, t = state.time;
+  const dusk = Math.max(0, 1 - Math.abs(day - 0.76) * 3.6);
+  const dawn = Math.max(0, 1 - Math.abs(day - 0.1) * 5);
+  const warm = Math.max(dusk, dawn * 0.85);
+  const night = Math.min(1, Math.max(0, (day - 0.84) * 5) + Math.max(0, (0.05 - day) * 8));
+  const biome = biomeAt(state.player.x, state.player.y).id;
+  const horizon = 218;
+  // sky
+  const sky = ctx.createLinearGradient(0, 0, 0, horizon);
+  if (night > 0.5) {
+    sky.addColorStop(0, '#141a3d'); sky.addColorStop(0.7, '#2c2a5e'); sky.addColorStop(1, '#5e3a6e');
+  } else if (warm > 0.25) {
+    sky.addColorStop(0, '#3a2a6e'); sky.addColorStop(0.45, '#a03a6e');
+    sky.addColorStop(0.78, '#ff7b4a'); sky.addColorStop(1, '#ffd166');
+  } else {
+    sky.addColorStop(0, '#5fb2e8'); sky.addColorStop(0.65, '#a8dcf5'); sky.addColorStop(1, '#eaf7ff');
+  }
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, 1280, horizon);
+  // sun low on the horizon (moon at night), drifting slowly with parallax
+  const sunX = 1005 - (cam.x * 0.02) % 60, sunY = horizon - 52 - (1 - warm) * 46 + night * 30;
+  const sunGlow = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 210);
+  sunGlow.addColorStop(0, night > 0.5 ? 'rgba(230,238,255,.8)' : `rgba(255,226,150,${0.55 + warm * 0.45})`);
+  sunGlow.addColorStop(1, 'rgba(255,170,80,0)');
+  ctx.fillStyle = sunGlow; ctx.fillRect(sunX - 220, sunY - 220, 440, 440);
+  ctx.fillStyle = night > 0.5 ? '#eef2ff' : '#fff3c4';
+  ctx.beginPath(); ctx.arc(sunX, sunY, night > 0.5 ? 21 : 30, 0, 6.29); ctx.fill();
+  if (night > 0.5) { ctx.fillStyle = '#2c2a5e'; ctx.beginPath(); ctx.arc(sunX + 12, sunY - 6, 18, 0, 6.29); ctx.fill(); }
+  // warm-lit cloud bands
+  for (let i = 0; i < 6; i++) {
+    const cx = ((hash(i * 6.1) * 1500 - cam.x * 0.06 - t * 4) % 1560 + 1560) % 1560 - 140;
+    const cy = 34 + hash(i * 2.7) * 96, cw = 130 + hash(i * 4.3) * 170;
+    ctx.fillStyle = warm > 0.25 ? 'rgba(255,170,140,.5)' : night > 0.5 ? 'rgba(90,100,160,.35)' : 'rgba(255,255,255,.75)';
+    ctx.beginPath(); ctx.ellipse(cx, cy, cw, 13 + hash(i) * 8, 0, 0, 6.29); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx + cw * 0.4, cy + 9, cw * 0.62, 10, 0, 0, 6.29); ctx.fill();
+  }
+  // far ridge (slow parallax), then near ridge (faster, darker)
+  const far = warm > 0.25 ? 'rgba(94,58,110,.78)' : night > 0.5 ? 'rgba(38,42,84,.9)' : 'rgba(110,150,190,.75)';
+  const near = biome === 'dunes'
+    ? (warm > 0.25 ? '#8a4a3a' : '#b98a5a')
+    : warm > 0.25 ? '#3d2c50' : night > 0.5 ? '#1c2447' : '#3a6b57';
+  ctx.fillStyle = far;
+  ridgeLine(ctx, cam.x * 0.12, horizon - 6, 62, 128, 11, biome === 'dunes'); ctx.fill();
+  // the Sunken Crown cone looms over its own biome
+  if (biome === 'crown') {
+    const vx = 760 - (cam.x * 0.16) % 300;
+    ctx.fillStyle = far;
+    ctx.beginPath(); ctx.moveTo(vx - 300, horizon); ctx.lineTo(vx - 52, horizon - 168);
+    ctx.lineTo(vx + 58, horizon - 168); ctx.lineTo(vx + 310, horizon); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,107,74,.9)';
+    ctx.beginPath(); ctx.ellipse(vx + 3, horizon - 168, 54, 13, 0, 0, 6.29); ctx.fill();
+  }
+  ctx.fillStyle = near;
+  ridgeLine(ctx, cam.x * 0.26, horizon + 16, 34, 92, 47, biome === 'dunes'); ctx.fill();
+  // pine silhouettes along the near ridge (harbor / pinewood / marsh)
+  if (biome !== 'dunes' && biome !== 'crown') {
+    ctx.fillStyle = warm > 0.25 ? '#2a1e3e' : night > 0.5 ? '#121a38' : '#2c5545';
+    for (let x = -20; x < 1320; x += 46) {
+      const i = Math.floor((x + cam.x * 0.26) / 46);
+      const hgt = 22 + hash(i * 3.3) * 26;
+      const px = x - (cam.x * 0.26) % 46;
+      const py = horizon + 8 - hash(i * 1.9) * 26;
+      ctx.beginPath(); ctx.moveTo(px, py - hgt); ctx.lineTo(px - 10, py); ctx.lineTo(px + 10, py); ctx.closePath(); ctx.fill();
+    }
+  }
+  // mist where horizon meets ground, so the seam reads as distance
+  const mist = ctx.createLinearGradient(0, horizon - 26, 0, horizon + 74);
+  mist.addColorStop(0, 'rgba(255,214,170,0)');
+  mist.addColorStop(0.45, warm > 0.25 ? 'rgba(255,190,150,.34)' : 'rgba(235,248,255,.4)');
+  mist.addColorStop(1, 'rgba(255,214,170,0)');
+  ctx.fillStyle = mist; ctx.fillRect(0, horizon - 26, 1280, 100);
 }
 
 export function drawBiomeGroundTexture(ctx, state, cam) {
@@ -49,11 +152,44 @@ export function drawBiomeGroundTexture(ctx, state, cam) {
 
 export function drawWaterSparkleFoamReflections(ctx, state, cam, pools) {
   const t = state.time;
+  const dusk = Math.max(0, 1 - Math.abs(state.dayTime - 0.76) * 3.6);
   for (const [x, y, rx, ry] of pools) {
     const sx = x - cam.x, sy = y - cam.y;
     if (sx + rx < 0 || sy + ry < 0 || sx - rx > 1280 || sy - ry > 720) continue;
-    ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 4;
+    const isSea = y > 2200; // the harbor sea: sunset water, not a pond
+    if (isSea && dusk > 0.15) {
+      // sunset wash: orange at the shore fading to deep indigo
+      ctx.save();
+      ctx.beginPath(); ctx.ellipse(sx, sy, rx, ry, 0, 0, 6.29); ctx.clip();
+      const wash = ctx.createLinearGradient(0, sy - ry, 0, sy + ry);
+      wash.addColorStop(0, `rgba(255,160,70,${0.34 * dusk})`);
+      wash.addColorStop(0.4, `rgba(255,110,90,${0.18 * dusk})`);
+      wash.addColorStop(1, `rgba(20,30,80,${0.3 * dusk})`);
+      ctx.fillStyle = wash; ctx.fillRect(sx - rx, sy - ry, rx * 2, ry * 2);
+      // sun-glitter path: broken gold dashes widening toward the viewer
+      for (let i = 0; i < 150; i++) {
+        const u = hash(i * 2.39 + 7);
+        const gy = sy - ry * 0.82 + u * ry * 1.72;
+        const spread = 30 + u * 190;
+        const gx = sx - rx * 0.05 + (hash(i * 5.71) - 0.5) * 2 * spread
+          + Math.sin(t * 1.8 + i * 2.1) * 7;
+        const len = 16 + hash(i * 8.3) * (26 + u * 56);
+        const tw = 0.35 + 0.65 * Math.abs(Math.sin(t * 2.4 + i * 1.93));
+        ctx.strokeStyle = i % 4 === 0 ? `rgba(255,252,230,${tw})` : `rgba(255,190,90,${0.85 * tw})`;
+        ctx.lineWidth = 2.6 + u * 2.2; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(gx - len / 2, gy); ctx.lineTo(gx + len / 2, gy); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // foam shoreline: scalloped white edge where water meets land
+    ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 3.4;
     ctx.beginPath(); ctx.ellipse(sx, sy, rx * 0.985, ry * 0.985, 0, 0, 6.29); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 2.2;
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * 6.28 + Math.sin(t * 1.4 + i) * 0.02;
+      const fx = sx + Math.cos(a) * rx * 0.94, fy = sy + Math.sin(a) * ry * 0.94;
+      ctx.beginPath(); ctx.arc(fx, fy, 13 + hash(i * 3.1) * 9, a + 2.2, a + 4.1); ctx.stroke();
+    }
     for (let i = 0; i < 26; i++) {
       const a = hash(i * 3.7 + x) * 6.28, r = Math.sqrt(hash(i * 9.1 + y)) * 0.82;
       const gx = sx + Math.cos(a) * rx * r, gy = sy + Math.sin(a) * ry * r;
@@ -62,25 +198,41 @@ export function drawWaterSparkleFoamReflections(ctx, state, cam, pools) {
       ctx.beginPath(); ctx.moveTo(gx - 9, gy); ctx.lineTo(gx + 9, gy);
       ctx.moveTo(gx, gy - 5); ctx.lineTo(gx, gy + 5); ctx.stroke();
     }
-    for (let i = 0; i < 5; i++) {
-      const gx = sx - rx * 0.55 + i * rx * 0.27, gy = sy - ry * 0.25;
-      const g = ctx.createLinearGradient(gx, gy, gx, gy + ry * 0.75);
-      g.addColorStop(0, 'rgba(255,209,102,.55)'); g.addColorStop(1, 'rgba(255,209,102,0)');
-      ctx.fillStyle = g; ctx.fillRect(gx - 4, gy, 8, ry * 0.75);
-    }
-    for (let i = 0; i < 6; i++) {
-      const a = hash(i * 5.3 + x * 0.01) * 6.28;
-      const gx = sx + Math.cos(a) * rx * 0.62, gy = sy + Math.sin(a) * ry * 0.6;
-      ctx.fillStyle = '#2a9d6e'; ctx.beginPath(); ctx.ellipse(gx, gy, 17, 10, 0, 0, 6.29); ctx.fill();
-      if (i === 0) { ctx.fillStyle = '#ff8fab'; ctx.beginPath(); ctx.arc(gx, gy - 4, 6, 0, 6.29); ctx.fill(); }
+    if (!isSea) {
+      for (let i = 0; i < 6; i++) { // lily pads on lake / oasis / marsh
+        const a = hash(i * 5.3 + x * 0.01) * 6.28;
+        const gx = sx + Math.cos(a) * rx * 0.62, gy = sy + Math.sin(a) * ry * 0.6;
+        ctx.fillStyle = '#2a9d6e'; ctx.beginPath(); ctx.ellipse(gx, gy, 17, 10, 0, 0, 6.29); ctx.fill();
+        if (i === 0) { ctx.fillStyle = '#ff8fab'; ctx.beginPath(); ctx.arc(gx, gy - 4, 6, 0, 6.29); ctx.fill(); }
+      }
     }
   }
+  // lantern + lighthouse reflections: wobbling gold streaks on the sea
+  const streak = (wx, wy, len, wdt) => {
+    const x = wx - cam.x, y0 = wy - cam.y;
+    if (x < -40 || x > 1320 || y0 > 760) return;
+    for (let i = 0; i < 9; i++) {
+      const u = i / 9, yy = y0 + u * len;
+      const wob = Math.sin(t * 2.6 + i * 1.7 + wx) * (3 + u * 9);
+      const half = wdt * (0.5 + u * 0.9) * (0.6 + hash(i * 4.7 + wx) * 0.7);
+      ctx.strokeStyle = `rgba(255,205,100,${0.75 * (1 - u * 0.75)})`;
+      ctx.lineWidth = 3.4 - u * 1.4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x + wob - half, yy); ctx.lineTo(x + wob + half, yy); ctx.stroke();
+    }
+  };
+  for (const l of state.lanterns || []) if (l.lit) streak(l.x, Math.max(l.y + 70, 2190), 150, 15);
+  streak(300, 2210, 190, 20); // Widow Lighthouse lamp on the water
 }
 
 export function drawLandmarkSpectacle(ctx, state, cam) {
   const t = state.time;
-  // Harbor festival bunting between the houses — the cover signature.
-  const strings = [[[470, 1862], [610, 1822]], [[610, 1822], [700, 1952]], [[470, 1862], [520, 1992]]];
+  // Harbor festival bunting between the houses and across the pier plaza —
+  // the cover signature, strung high so it frames the cast instead of
+  // crossing their faces.
+  const strings = [
+    [[470, 1862], [610, 1822]], [[610, 1822], [700, 1952]], [[470, 1862], [520, 1992]],
+    [[392, 1940], [560, 1866]], [[560, 1866], [770, 1926]], [[392, 1940], [470, 1830]],
+  ];
   const flagColors = ['#ff8fab', '#ffd166', '#7fe7dc', '#cdb4ff', '#ff9e57'];
   for (const [[ax, ay], [bx, by]] of strings) {
     const x1 = ax - cam.x, y1 = ay - cam.y, x2 = bx - cam.x, y2 = by - cam.y;
@@ -145,6 +297,13 @@ export function drawLandmarkSpectacle(ctx, state, cam) {
       ctx.fillStyle = 'rgba(255,247,224,.92)';
       ctx.beginPath(); ctx.moveTo(x + 4, y - 100 * s);
       ctx.quadraticCurveTo(x + 62 * s, y - 56 * s, x + 5, y - 14 * s); ctx.closePath(); ctx.fill();
+      // reflection: a wobbling, fading echo of hull and sail on the water
+      ctx.fillStyle = 'rgba(255,240,210,.20)';
+      ctx.beginPath(); ctx.moveTo(x + 4, y + 34 * s);
+      ctx.quadraticCurveTo(x + 54 * s + Math.sin(t * 2 + bx) * 6, y + 74 * s, x + 5, y + 104 * s);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(40,30,50,.30)';
+      ctx.beginPath(); ctx.ellipse(x, y + 42 * s, 66 * s, 10 * s, 0, 0, 6.29); ctx.fill();
       glow(ctx, x - 58 * s, y - 18 * s, 34, 'rgba(255,209,102,.95)');
     }
   }
@@ -230,16 +389,18 @@ export function drawDuskGodRaysStarsMotes(ctx, state) {
     ctx.moveTo(bx - 13, by + flap); ctx.quadraticCurveTo(bx - 4, by - 5, bx, by);
     ctx.quadraticCurveTo(bx + 4, by - 5, bx + 13, by + flap); ctx.stroke();
   }
-  // Biome-tinted motes: ember, glass dust, or fireflies.
+  // Biome-tinted motes: ember, glass dust, or harbor fireflies that swell
+  // and glow as dusk falls.
   const biome = state.currentBiome || '';
   const color = biome.includes('Dunes') ? '127,231,220'
-    : biome.includes('Marsh') || biome.includes('Harbor') ? '184,241,204' : '255,190,100';
+    : biome.includes('Marsh') || biome.includes('Harbor') ? '255,224,130' : '255,190,100';
+  const firefly = biome.includes('Harbor') || biome.includes('Marsh') ? 1 + dusk * 0.9 : 1;
   for (let i = 0; i < 64; i++) {
     const seedX = hash(i * 1.93) * 1340, seedY = hash(i * 3.47) * 760;
     const x = (seedX + Math.sin(t * 0.35 + i * 1.7) * 34 + t * 9) % 1340 - 30;
     const y = seedY + Math.cos(t * 0.5 + i * 2.3) * 22 - 20;
     const pulse = 0.35 + 0.65 * Math.abs(Math.sin(t * 1.6 + i * 2.9));
-    const r = 7 + (i % 4) * 3.5;
+    const r = (7 + (i % 4) * 3.5) * firefly;
     const g = ctx.createRadialGradient(x, y, 0.5, x, y, r);
     g.addColorStop(0, `rgba(${color},${0.95 * pulse})`); g.addColorStop(1, `rgba(${color},0)`);
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.29); ctx.fill();

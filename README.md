@@ -48,9 +48,13 @@ your progress autosaves in the browser.
 
 ## The world
 
-- **Five biomes, one road** — Lantern Harbor, Ember Pinewood, the Sunken
-  Crown volcano, Glass Dunes and Mistmarsh, stitched together by the dotted
-  lantern road you can follow on the minimap and the big world map.
+- **Five biomes, one road, one vista** — Lantern Harbor, Ember Pinewood,
+  the Sunken Crown volcano, Glass Dunes and Mistmarsh, stitched together by
+  the dotted lantern road you can follow on the minimap and the big world
+  map. Every scene opens on a painted horizon: sky gradient and low sun,
+  parallax mountain ridges, mist, and at dusk a sunset harbor — glittering
+  water, lantern and lighthouse reflections, moored boats, festival
+  bunting and fireflies, with a bigger cast in the foreground.
   Landmarks are signed in the world: Widow Lighthouse, Pinegate Camp, the
   Sunken Crown Bell, Glass Oasis, Dune Arch, Mistmarsh Dock.
 - **People who remember** — Mira the Ferrymaster, Bram the Smith, Wren the
@@ -60,7 +64,10 @@ your progress autosaves in the browser.
   perks all change because of what you actually did: saved the skiff, gave
   silverfin, relit the lanterns, sold honest ore, fought beside them. Big
   deeds spread as gossip, and the memory board (N) shows the whole coast's
-  hearts at once. The harbor has festival bunting, the dunes glass crystals,
+  hearts at once. Talking to someone shows a compact **deed strip** in the
+  dialogue: the last three things they remember and what each changed
+  (saved her skiff → ferry FREE, fed the harbor → gift, relit the lanterns
+  → prices −20%), readable at a glance without covering the world. The harbor has festival bunting, the dunes glass crystals,
   the oasis palms, the marsh glow mushrooms, and dusk brings god-rays,
   early stars and fireflies.
 - **A five-quest chain** — relight 3 harbor lanterns, catch 2 silverfin and
@@ -77,15 +84,26 @@ your progress autosaves in the browser.
   a day cycle with dawn/dusk/night, rain in the pinewood and mist in the
   marsh, WebAudio sound, and an autosave that survives reloads.
 
+- **Professional HUD, free centre frame** — one slim top bar (level/XP,
+  sleek HEALTH + STAMINA bars, place, sun/moon day dial, clock + weather,
+  coin/shards, travel mode), a round terrain minimap with compass ring, a
+  quest tracker with objective distance + bearing + reward + progress
+  segments, a rarity-glow inventory hotbar, an always-labelled NPC-memory
+  chip/board, and a slim mount gauge. Panels live on the edges only — the
+  centre belongs to the world and its characters, and tests prove the
+  panels never overlap.
+
 ## Tests
 
 ```sh
 node --test test/embervale.test.mjs
 ```
 
-World shape, deterministic scatter, NPC memory (mood, badge, dialogue,
-prices), quest chain, crafting, movement/sprint/mount/wading, health/tonic/
-XP, and save round-trip.
+13 tests: world shape, map systems, deterministic scatter, NPC memory
+(mood, badge, dialogue, prices, hearts/perks/gossip, deed→consequence
+cards), quest chain, crafting, movement/sprint/mount/wading, health/tonic/
+XP, save round-trip, HUD panel geometry (no overlaps, centre frame free)
+and quest-tracker distance/bearing/reward.
 
 ## Entry
 

@@ -8,8 +8,11 @@ export function applyStagedShot(state, shot) {
   const p = state.player;
   state.staged = shot;
   if (shot === 'cover') {
-    // Dusk at Lantern Harbor: lanterns lit, Mira remembering, stag waiting.
-    p.x = 765; p.y = 1925; p.facing = 1; p.mounted = false; p.sailing = false;
+    // Sunset vista at Lantern Harbor: the player stands on the pier plaza in
+    // the foreground facing Mira, ember stag at their side, skiff and boats
+    // on glittering water, Widow Lighthouse sweeping its beam, mountains
+    // and festival bunting behind — the whole coast in one frame.
+    p.x = 760; p.y = 2120; p.facing = -1; p.mounted = false; p.sailing = false;
     p.hp = 86; p.stamina = 74; p.coins = 48; p.shards = 4;
     p.inventory = { fish: 2, herb: 3, ore: 2, wood: 2, tonic: 1, 'lantern-oil': 0, 'trail-cake': 1 };
     state.lanterns.forEach((l) => { l.lit = true; });
@@ -20,7 +23,9 @@ export function applyStagedShot(state, shot) {
     state.dayTime = 0.76; state.nearNpc = mira;
     state.toast = '🏮 Harbor lanterns lit — Mira remembers who lit them';
     state.toastTimer = 99;
-    state.stag.x = 880; state.stag.y = 1935;
+    state.stag.x = 905; state.stag.y = 2110;
+    state.skiff.x = 545; state.skiff.y = 2275; // Mira's skiff on the sunset water
+    state.npcs[1].x = 455; state.npcs[1].y = 2015; // Bram by the pier, off the roofline
   } else if (shot === 'mapquest') {
     // Big world map + quest log over the Pinegate road at morning.
     p.x = 800; p.y = 1040; p.facing = 1; p.mounted = false;
@@ -37,8 +42,9 @@ export function applyStagedShot(state, shot) {
     state.toastTimer = 99;
     state.stag.x = 690; state.stag.y = 1120;
   } else if (shot === 'npcmemory') {
-    // Mira's memory, mood and trade prices after you fed the harbor.
-    p.x = 585; p.y = 2015; p.facing = -1; p.mounted = false;
+    // Mira's memory, mood and trade prices after you fed the harbor —
+    // player in the foreground facing her, stag waiting by the water.
+    p.x = 655; p.y = 2085; p.facing = -1; p.mounted = false;
     p.hp = 78; p.stamina = 66; p.coins = 96; p.shards = 5;
     p.inventory = { fish: 3, herb: 2, ore: 4, wood: 1, tonic: 1, 'lantern-oil': 1, 'trail-cake': 0 };
     state.lanterns.forEach((l) => { l.lit = true; });
@@ -53,7 +59,8 @@ export function applyStagedShot(state, shot) {
     state.dayTime = 0.42; state.nearNpc = mira; state.showTrade = true; state.showMemoryBoard = true;
     state.toast = '♥ QUEST COMPLETE: Feed the Harbor — Mira will remember this';
     state.toastTimer = 99;
-    state.stag.x = 770; state.stag.y = 1960;
+    state.stag.x = 845; state.stag.y = 2095;
+    state.npcs[1].x = 905; state.npcs[1].y = 1995; // Bram clear of the roofline
   } else if (shot === 'mount') {
     // Riding the ember stag across the Glass Dunes toward the oasis shrine.
     p.x = 2535; p.y = 650; p.facing = 1; p.mounted = true; p.moving = true; p.walkPhase = 2.2;
@@ -70,6 +77,8 @@ export function applyStagedShot(state, shot) {
     state.dayTime = 0.68;
     state.toast = '🦌 Ember stag at full gallop — ⭐ sun shard collected! 9/12';
     state.toastTimer = 99;
+    const husk = state.enemies.find((e) => e.id === 'husk-1');
+    if (husk) { husk.x = 2360; husk.y = 545; husk.homeX = 2360; husk.homeY = 545; }
   }
   return state;
 }

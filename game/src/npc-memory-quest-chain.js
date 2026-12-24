@@ -35,6 +35,40 @@ export const DEED_WEIGHTS = {
   kept_promise: 2, heard_of_you: 1, favorite_gift: 2, stole: -3,
 };
 
+// Deed timeline cards: what you did, and what it changed for you. The HUD
+// hero panel renders these at thumbnail size, so consequences stay short.
+export const DEED_CARDS = {
+  saved_skiff: { icon: '⛵', label: 'Saved her skiff', consequence: '⛵ Ferry FREE' },
+  gave_fish: { icon: '🐟', label: 'Fed the harbor', consequence: '🎁 Gift: Trail Cake' },
+  lit_lanterns: { icon: '🏮', label: 'Relit 3 lanterns', consequence: '🪙 Prices −20%' },
+  sold_ore: { icon: '⛏', label: 'Sold honest ore', consequence: '⚒ Forge discount' },
+  gave_herbs: { icon: '🌿', label: 'Brought forge herbs', consequence: '🍵 Healed +30' },
+  caught_fish: { icon: '🎣', label: 'Fished at dawn', consequence: '🐟 Spots marked' },
+  rang_bell: { icon: '🔔', label: 'Rang the Crown bell', consequence: '♥ Coast remembers' },
+  fought_near: { icon: '⚔', label: 'Fought beside them', consequence: '🛡 They trust you' },
+  shared_tonic: { icon: '🧪', label: 'Shared a tonic', consequence: '♥ Warm welcome' },
+  kept_promise: { icon: '🤝', label: 'Kept your promise', consequence: '♥ Trusted friend' },
+  favorite_gift: { icon: '🎁', label: 'Favourite gift', consequence: '🪙 Premium paid' },
+  heard_of_you: { icon: '💬', label: 'Heard of your deeds', consequence: '♥ Warmer greeting' },
+  stole: { icon: '💢', label: 'Took from their stores', consequence: '💢 Prices suffer' },
+};
+
+export function deedCard(deed) {
+  return DEED_CARDS[deed] || { icon: '♥', label: MEMORY_LABELS[deed] || deed, consequence: '♥ Remembered' };
+}
+
+// One short gossip line per person, driven by what they themselves remember.
+export function gossipLine(npc, about = null) {
+  const hero = about && about.id !== npc.id ? about.name.split(' ')[0] : null;
+  if (npc.memory.includes('stole')) return 'Careful — they remember a theft.';
+  if (npc.id === 'mira') return 'My skiff, my harbor — all yours.';
+  if (npc.id === 'bram') return npc.memory.includes('sold_ore') ? 'Honest ore. I vouch for them.' : 'Mira trusts them. That counts.';
+  if (npc.id === 'wren') return npc.memory.includes('caught_fish') ? 'Best dawn fisher on this coast!' : 'They fed Mira. Harbor eats again.';
+  if (npc.id === 'sora') return npc.memory.includes('rang_bell') ? 'The bell sang because of them.' : 'The lanterns burn for them now.';
+  if (npc.id === 'kael') return hero ? `${hero} trusts you — dunes are yours.` : 'Mira trusts you — dunes are yours.';
+  return 'Word travels fast on this coast.';
+}
+
 export function relationshipScore(npc) {
   return npc.memory.reduce((sum, deed) => sum + (DEED_WEIGHTS[deed] || 1), 0);
 }
