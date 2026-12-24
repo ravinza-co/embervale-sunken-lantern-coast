@@ -5,7 +5,7 @@ import {
   FISHING_SPOTS, HARBOR_LANTERNS, SHRINES, WORLD, clamp, distance,
   enemySpawns, gatherNodes, scatterWorld, sunShards,
 } from './world-map-biomes-landmarks.js';
-import { NPCS, QUESTS, RECIPES, canCraft, craftItem, npcMood, recordNpcMemory, tradePrice } from './npc-memory-quest-chain.js';
+import { NPCS, QUESTS, RECIPES, canCraft, craftItem, npcMood, recordNpcMemory, spreadGossip, tradePrice } from './npc-memory-quest-chain.js';
 import { applySave, createPlayer, damagePlayer, gainXp, healPlayer, movePlayer, serializeSave, useTonic } from './player-health-stamina-mount.js';
 import {
   drawCharacter, drawDayWeather, drawEmberStag, drawEnemy, drawGround,
@@ -32,7 +32,7 @@ export function createState() {
     questIndex: 0, questProgress: 0, bellRung: false,
     dayTime: 0.34, time: 0, weather: 'clear', weatherLabel: '✨ clear',
     clockLabel: '', currentBiome: 'Lantern Harbor',
-    nearNpc: null, showMap: false, showQuests: false, showTrade: false,
+    nearNpc: null, showMap: false, showQuests: false, showTrade: false, showMemoryBoard: false,
     toast: '🏮 Welcome to Embervale — light the harbor lanterns (E)', toastTimer: 6,
     savedLabel: 'autosave on', staged: null, particles: [],
   };
@@ -126,7 +126,10 @@ function interact() {
     lantern.lit = true; sfx.lantern(); burst(lantern.x, lantern.y - 60, '#ffd166', 22);
     if (QUESTS[state.questIndex]?.id === 'lanterns') {
       state.questProgress = state.lanterns.filter((l) => l.lit).length;
-      if (state.questProgress >= 3) recordNpcMemory(state.npcs[0], 'lit_lanterns');
+      if (state.questProgress >= 3) {
+        recordNpcMemory(state.npcs[0], 'lit_lanterns');
+        spreadGossip(state.npcs, 'mira');
+      }
       completeQuestIfReady();
     }
     toast(`🏮 ${lantern.name} lit (${state.lanterns.filter((l) => l.lit).length}/3)`, 3.5);
@@ -140,6 +143,7 @@ function interact() {
   if (distance(p, { x: 1720, y: 430 }) < 190 && !state.bellRung) {
     state.bellRung = true; sfx.bell(); burst(1720, 330, '#ffe45e', 60);
     recordNpcMemory(state.npcs[3], 'rang_bell');
+    spreadGossip(state.npcs, 'sora');
     if (QUESTS[state.questIndex]?.id === 'bell') { state.questProgress = 1; completeQuestIfReady(); }
     toast('🔔 THE SUNKEN CROWN BELL RINGS — the whole coast hears you', 6); autosave(); return;
   }
@@ -238,6 +242,7 @@ function handleActionKey(code) {
   else if (code === 'KeyB') toggleSkiff();
   else if (code === 'KeyM') state.showMap = !state.showMap;
   else if (code === 'KeyQ') state.showQuests = !state.showQuests;
+  else if (code === 'KeyN') state.showMemoryBoard = !state.showMemoryBoard;
   else if (code === 'KeyH') toast(useTonic(state.player) ? '🧪 Ember tonic — healed 50, stamina full' : '🧪 No tonic — craft one with C', 3);
   else if (code.startsWith('Digit')) fastTravel(Number(code.slice(5)) - 1);
 }
@@ -258,7 +263,7 @@ function update(dt) {
   if (state.player.mounted) { state.stag.x = state.player.x; state.stag.y = state.player.y; }
   if (state.player.sailing) { state.skiff.x = state.player.x; state.skiff.y = state.player.y; }
 
-  state.nearNpc = state.staged && state.nearNpc ? state.nearNpc : nearest(state.npcs, 150);
+  state.nearNpc = state.staged ? state.nearNpc : nearest(state.npcs, 150);
 
   // pickups by walking over them (staged screenshot scenes stay posed)
   for (const s of state.staged ? [] : state.shards) {

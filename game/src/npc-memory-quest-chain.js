@@ -22,7 +22,72 @@ export const MEMORY_LABELS = {
   stole: 'you took from their stores',
   fought_near: 'you fought off monsters beside them',
   shared_tonic: 'you shared an ember tonic',
+  kept_promise: 'you kept your promise to them',
+  heard_of_you: 'word of your deeds reached them',
+  favorite_gift: 'you brought their favourite gift',
 };
+
+// Deeds weigh differently: saving a skiff outweighs a shared tonic, and
+// stealing poisons the ledger. Score drives tier, hearts, prices and perks.
+export const DEED_WEIGHTS = {
+  saved_skiff: 2, gave_fish: 2, lit_lanterns: 1, sold_ore: 1, gave_herbs: 1,
+  caught_fish: 1, rang_bell: 2, fought_near: 1, shared_tonic: 1,
+  kept_promise: 2, heard_of_you: 1, favorite_gift: 2, stole: -3,
+};
+
+export function relationshipScore(npc) {
+  return npc.memory.reduce((sum, deed) => sum + (DEED_WEIGHTS[deed] || 1), 0);
+}
+
+export function relationshipTier(npc) {
+  const score = relationshipScore(npc);
+  if (npc.memory.includes('stole') && score < 2) return 'Hurt';
+  if (score >= 7) return 'Family ♥♥';
+  if (score >= 5) return 'Trusted ♥';
+  if (score >= 3) return 'Warm';
+  if (score >= 1) return 'Grateful';
+  return npc.id === 'mira' ? 'Wary' : 'Neutral';
+}
+
+export function heartsText(npc) {
+  const filled = Math.max(0, Math.min(5, Math.ceil(relationshipScore(npc) / 2)));
+  return '♥'.repeat(filled) + '♡'.repeat(5 - filled);
+}
+
+export const FAVORITE_GIFTS = { mira: 'fish', bram: 'ore', wren: 'fish', sora: 'herb', kael: 'tonic' };
+export const isFavoriteGift = (npc, item) => FAVORITE_GIFTS[npc.id] === item;
+
+export const NPC_PERKS = {
+  mira: 'Free skiff crossings + harbor discount',
+  bram: 'Forge discount + brighter blade',
+  wren: 'Dawn fishing spots marked',
+  sora: 'Lanterns burn brighter',
+  kael: 'Dune shortcuts + oasis cache',
+};
+
+export function unlockedPerks(npc) {
+  return relationshipScore(npc) >= 5 ? [NPC_PERKS[npc.id]] : [];
+}
+
+// Big deeds travel: when the coast hears of you, everyone warms a little.
+export function spreadGossip(npcs, sourceId) {
+  const warmed = [];
+  for (const npc of npcs) {
+    if (npc.id === sourceId || npc.memory.includes('heard_of_you')) continue;
+    recordNpcMemory(npc, 'heard_of_you');
+    warmed.push(npc.name);
+  }
+  return warmed;
+}
+
+export function priceReason(npc, item) {
+  if (isFavoriteGift(npc, item)) return 'their favourite — premium paid';
+  const score = relationshipScore(npc);
+  if (score >= 5) return 'trusted friend — best prices';
+  if (score >= 1) return 'remembered kindness';
+  if (npc.memory.includes('stole')) return 'hurt — prices suffer';
+  return 'stranger prices';
+}
 
 export function recordNpcMemory(npc, deed) {
   if (!npc.memory.includes(deed)) npc.memory.push(deed);
@@ -31,12 +96,7 @@ export function recordNpcMemory(npc, deed) {
 }
 
 export function npcMood(npc) {
-  const good = npc.memory.filter((m) => m !== 'stole').length;
-  if (npc.memory.includes('stole') && good < 2) return 'Hurt';
-  if (good >= 3) return 'Trusted ♥';
-  if (good === 2) return 'Warm';
-  if (good === 1) return 'Grateful';
-  return npc.id === 'mira' ? 'Wary' : 'Neutral';
+  return relationshipTier(npc);
 }
 
 export function memoryBadge(npc) {
@@ -96,10 +156,10 @@ export function craftItem(inventory, recipe) {
 
 // Trading prices bend with memory: people who trust you pay more, charge less.
 export function tradePrice(npc, item) {
-  const base = { ore: 14, herb: 6, fish: 9, wood: 4, shard: 40 }[item] || 5;
-  const good = npc.memory.filter((m) => m !== 'stole').length;
-  const hurt = npc.memory.includes('stole') ? 0.6 : 1;
-  return Math.max(1, Math.round(base * (1 + good * 0.15) * hurt));
+  const base = { ore: 14, herb: 6, fish: 9, wood: 4, shard: 40, tonic: 22 }[item] || 5;
+  const score = relationshipScore(npc);
+  const favorite = isFavoriteGift(npc, item) ? 1.35 : 1;
+  return Math.max(1, Math.round(base * (1 + Math.max(0, score) * 0.12) * favorite));
 }
 
 export function questProgressText(state) {

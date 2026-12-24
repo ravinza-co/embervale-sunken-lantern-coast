@@ -5,11 +5,11 @@
 export const WORLD = { width: 3400, height: 2400, name: 'The Sunken Lantern Coast' };
 
 export const BIOMES = [
-  { id: 'harbor', name: 'Lantern Harbor', x: 120, y: 1500, w: 980, h: 820, ground: '#3f7d5a', ground2: '#356b4c', accent: '#ffd166' },
-  { id: 'pinewood', name: 'Ember Pinewood', x: 60, y: 80, w: 1150, h: 1250, ground: '#2c5f46', ground2: '#244f3a', accent: '#ff9e57' },
-  { id: 'crown', name: 'Sunken Crown', x: 1180, y: 60, w: 1050, h: 1050, ground: '#5a4a52', ground2: '#4a3d45', accent: '#ff6b4a' },
-  { id: 'dunes', name: 'Glass Dunes', x: 2180, y: 80, w: 1140, h: 1180, ground: '#d9b26a', ground2: '#c69e52', accent: '#7fe7dc' },
-  { id: 'marsh', name: 'Mistmarsh', x: 1650, y: 1220, w: 1690, h: 1100, ground: '#41685e', ground2: '#36574e', accent: '#b8f1cc' },
+  { id: 'harbor', name: 'Lantern Harbor', x: 120, y: 1500, w: 980, h: 820, ground: '#478a5e', ground2: '#2f6247', accent: '#ffd166' },
+  { id: 'pinewood', name: 'Ember Pinewood', x: 60, y: 80, w: 1150, h: 1250, ground: '#27603f', ground2: '#1c4630', accent: '#ff9e57' },
+  { id: 'crown', name: 'Sunken Crown', x: 1180, y: 60, w: 1050, h: 1050, ground: '#66505c', ground2: '#43313e', accent: '#ff6b4a' },
+  { id: 'dunes', name: 'Glass Dunes', x: 2180, y: 80, w: 1140, h: 1180, ground: '#e6bf74', ground2: '#c98f45', accent: '#7fe7dc' },
+  { id: 'marsh', name: 'Mistmarsh', x: 1650, y: 1220, w: 1690, h: 1100, ground: '#3f7264', ground2: '#2c5049', accent: '#b8f1cc' },
 ];
 
 export const LANDMARKS = [
@@ -122,3 +122,48 @@ export function enemySpawns() {
 
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+// --- Map systems merged from the competing systems variant ---
+export const BIOME_NOTES = {
+  harbor: 'town · pier fishing · Mira + skiff',
+  pinewood: 'herbs + pinewood · thorn sprites',
+  crown: 'Crown Ore · bell ruin · husks',
+  dunes: 'crystals · oasis · Kael',
+  marsh: 'reeds + wisps · dock · glow mushrooms',
+};
+
+export function routeDistanceMetres(a, b) {
+  return Math.round(distance(a, b) / 10);
+}
+
+export function compassBearingLabel(from, to) {
+  const dx = to.x - from.x, dy = to.y - from.y;
+  const names = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'];
+  const idx = Math.round(((Math.atan2(dy, dx) * 180 / Math.PI) + 360) % 360 / 45) % 8;
+  return names[idx];
+}
+
+export function fastTravelMenuEntries(player, shrinesLit = []) {
+  return SHRINES.map((shrine, i) => ({
+    key: i + 1,
+    name: shrine.name.replace(' Shrine', ''),
+    lit: shrinesLit.includes(shrine.id),
+    metres: routeDistanceMetres(player, shrine),
+    bearing: compassBearingLabel(player, shrine),
+  }));
+}
+
+export function collectibleLedger(state) {
+  const shards = state.player?.shards ?? state.shards.filter((s) => s.taken).length;
+  const lanterns = state.lanterns.filter((l) => l.lit).length;
+  const coastLit = Math.round((shards / 12 * 0.5 + state.shrinesLit.length / 5 * 0.3 + lanterns / 3 * 0.2) * 100);
+  return { shards, lanterns, shrines: state.shrinesLit.length, coastLit };
+}
+
+export function totalRouteMetres() {
+  let total = 0;
+  for (let i = 1; i < LANTERN_ROAD.length; i++) {
+    total += Math.hypot(LANTERN_ROAD[i][0] - LANTERN_ROAD[i - 1][0], LANTERN_ROAD[i][1] - LANTERN_ROAD[i - 1][1]);
+  }
+  return Math.round(total / 10);
+}

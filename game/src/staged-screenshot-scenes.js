@@ -28,6 +28,8 @@ export function applyStagedShot(state, shot) {
     p.inventory = { fish: 1, herb: 4, ore: 3, wood: 3, tonic: 2, 'lantern-oil': 1, 'trail-cake': 1 };
     state.lanterns.forEach((l) => { l.lit = true; });
     state.shrinesLit = ['shrine-harbor', 'shrine-pine'];
+    recordNpcMemory(state.npcs[0], 'saved_skiff');
+    recordNpcMemory(state.npcs[0], 'gave_fish');
     recordNpcMemory(state.npcs[3], 'lit_lanterns');
     state.questIndex = 2; state.questProgress = 1;
     state.dayTime = 0.30; state.showMap = true; state.showQuests = true;
@@ -43,8 +45,12 @@ export function applyStagedShot(state, shot) {
     state.shrinesLit = ['shrine-harbor', 'shrine-pine'];
     const mira = state.npcs[0];
     recordNpcMemory(mira, 'saved_skiff'); recordNpcMemory(mira, 'gave_fish'); recordNpcMemory(mira, 'lit_lanterns');
+    recordNpcMemory(state.npcs[1], 'sold_ore');
+    recordNpcMemory(state.npcs[2], 'caught_fish');
+    recordNpcMemory(state.npcs[3], 'lit_lanterns');
+    recordNpcMemory(state.npcs[4], 'fought_near');
     state.questIndex = 2; state.questProgress = 0;
-    state.dayTime = 0.42; state.nearNpc = mira; state.showTrade = true;
+    state.dayTime = 0.42; state.nearNpc = mira; state.showTrade = true; state.showMemoryBoard = true;
     state.toast = '♥ QUEST COMPLETE: Feed the Harbor — Mira will remember this';
     state.toastTimer = 99;
     state.stag.x = 770; state.stag.y = 1960;
@@ -56,6 +62,10 @@ export function applyStagedShot(state, shot) {
     state.lanterns.forEach((l) => { l.lit = true; });
     state.shrinesLit = ['shrine-harbor', 'shrine-pine', 'shrine-crown'];
     recordNpcMemory(state.npcs[4], 'fought_near');
+    recordNpcMemory(state.npcs[0], 'saved_skiff');
+    recordNpcMemory(state.npcs[0], 'gave_fish');
+    recordNpcMemory(state.npcs[3], 'rang_bell');
+    state.showMemoryBoard = true;
     state.questIndex = 4; state.questProgress = 0;
     state.dayTime = 0.68;
     state.toast = '🦌 Ember stag at full gallop — ⭐ sun shard collected! 9/12';

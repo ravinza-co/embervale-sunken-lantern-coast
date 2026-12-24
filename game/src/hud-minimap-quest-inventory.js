@@ -1,8 +1,14 @@
 // HUD that never hides the game: health + stamina + XP, quest banner, labelled
 // minimap with route and landmarks, inventory hotbar, NPC memory dialogue,
 // big map, quest log and trade/craft panels. Every system is named on screen.
-import { LANDMARKS, LANTERN_ROAD, WORLD, BIOMES } from './world-map-biomes-landmarks.js';
-import { QUESTS, RECIPES, canCraft, dialogueFor, memoryBadge, questProgressText, tradePrice } from './npc-memory-quest-chain.js';
+import {
+  BIOME_NOTES, LANDMARKS, LANTERN_ROAD, WORLD, BIOMES,
+  collectibleLedger, fastTravelMenuEntries, totalRouteMetres,
+} from './world-map-biomes-landmarks.js';
+import {
+  QUESTS, RECIPES, canCraft, dialogueFor, heartsText, memoryBadge,
+  priceReason, questProgressText, relationshipScore, tradePrice, unlockedPerks,
+} from './npc-memory-quest-chain.js';
 import { roundRect } from './render-painted-world.js';
 
 function panel(ctx, x, y, w, h, alpha = 0.86) {
@@ -28,6 +34,8 @@ function bar(ctx, x, y, w, label, value, max, color, icon) {
 
 export function drawHud(ctx, state) {
   const p = state.player;
+  // big map first, so health/stamina/quest/inventory stay visible over it
+  if (state.showMap) drawBigMap(ctx, state);
   // title + vitals, top-left
   panel(ctx, 14, 12, 374, 124);
   ctx.textAlign = 'left'; ctx.fillStyle = '#ffd166'; ctx.font = '900 20px system-ui';
@@ -47,10 +55,11 @@ export function drawHud(ctx, state) {
   drawQuestBanner(ctx, state);
   drawMinimap(ctx, state, 1018, 12, 248, 176);
   drawInventoryHotbar(ctx, state);
+  if (p.mounted || p.sailing) drawVehicleGauge(ctx, state);
   drawControlsHint(ctx, state);
   if (state.toast && state.toastTimer > 0) drawToast(ctx, state);
-  if (state.nearNpc) drawNpcDialogue(ctx, state, state.nearNpc);
-  if (state.showMap) drawBigMap(ctx, state);
+  if (state.nearNpc && !state.showMap) drawNpcDialogue(ctx, state, state.nearNpc);
+  if (state.showMemoryBoard) drawMemoryBoard(ctx, state);
   if (state.showQuests) drawQuestLog(ctx, state);
   if (state.showTrade && state.nearNpc) drawTradePanel(ctx, state, state.nearNpc);
 }
@@ -120,11 +129,11 @@ export function questTarget(state) {
 
 const HOTBAR = [
   ['fish', '🐟', 'Silverfin'], ['herb', '🌿', 'Herb'], ['ore', '⛏', 'Ore'],
-  ['wood', '🪵', 'Wood'], ['tonic', '🧪', 'Tonic'], ['trail-cake', '🍰', 'Cake'],
+  ['wood', '🪵', 'Wood'], ['tonic', '🧪', 'Tonic'], ['lantern-oil', '🏮', 'Oil'], ['trail-cake', '🍰', 'Cake'],
 ];
 
 function drawInventoryHotbar(ctx, state) {
-  const w = HOTBAR.length * 86 + 118, x = 640 - w / 2, y = 720 - 92;
+  const w = HOTBAR.length * 82 + 118, x = 660 - w / 2, y = 720 - 92;
   panel(ctx, x, y, w, 80, 0.92);
   ctx.fillStyle = '#ffd166'; ctx.font = '900 12px system-ui'; ctx.textAlign = 'left';
   ctx.fillText('🎒 INVENTORY', x + 12, y + 20);
@@ -133,8 +142,8 @@ function drawInventoryHotbar(ctx, state) {
   ctx.fillStyle = '#ffe45e'; ctx.font = '900 15px system-ui';
   ctx.fillText(`⭐ ${state.player.shards}`, x + 12, y + 64);
   HOTBAR.forEach(([key, icon, name], i) => {
-    const sx = x + 108 + i * 86;
-    ctx.fillStyle = 'rgba(255,255,255,.08)'; roundRect(ctx, sx, y + 10, 78, 60, 10); ctx.fill();
+    const sx = x + 108 + i * 82;
+    ctx.fillStyle = 'rgba(255,255,255,.08)'; roundRect(ctx, sx, y + 10, 74, 60, 10); ctx.fill();
     ctx.strokeStyle = 'rgba(255,209,102,.4)'; ctx.lineWidth = 1.6; ctx.stroke();
     drawItemIcon(ctx, key, sx + 24, y + 34);
     ctx.fillStyle = '#fff'; ctx.font = '900 18px system-ui'; ctx.textAlign = 'left';
@@ -178,12 +187,33 @@ export function drawItemIcon(ctx, key, x, y) {
     ctx.quadraticCurveTo(0, 15, -11, 10); ctx.quadraticCurveTo(-14, 2, -6, -4); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.font = '900 13px system-ui'; ctx.textAlign = 'center'; ctx.fillText('+', 0, 9);
     ctx.fillStyle = '#c98f1b'; ctx.fillRect(-5, -16, 10, 5);
+  } else if (key === 'lantern-oil') {
+    ctx.fillStyle = '#ffd166'; roundRect(ctx, -10, -11, 20, 24, 6); ctx.fill();
+    ctx.strokeStyle = '#7a4a12'; ctx.lineWidth = 2.4; ctx.stroke();
+    ctx.fillStyle = '#ff7b3d'; ctx.beginPath(); ctx.arc(0, 1, 5.4, 0, 6.29); ctx.fill();
+    ctx.strokeStyle = '#7a4a12'; ctx.beginPath(); ctx.arc(0, -13, 6, Math.PI, 0); ctx.stroke();
   } else {
     ctx.fillStyle = '#f3e2c2'; roundRect(ctx, -14, -2, 28, 13, 3); ctx.fill();
     ctx.fillStyle = '#ff8fab'; roundRect(ctx, -14, -9, 28, 9, 4); ctx.fill();
     ctx.fillStyle = '#d94f3d'; ctx.beginPath(); ctx.arc(0, -12, 4.4, 0, 6.29); ctx.fill();
   }
   ctx.restore();
+}
+
+// Vehicle gauge: stag gallop / skiff sail speed with stamina, labelled.
+export function drawVehicleGauge(ctx, state) {
+  const p = state.player;
+  const x = 966, y = 528, w = 300, h = 86;
+  panel(ctx, x, y, w, h, 0.92);
+  ctx.textAlign = 'left'; ctx.fillStyle = '#ffd166'; ctx.font = '900 15px system-ui';
+  ctx.fillText(p.mounted ? 'EMBER STAG' : 'MIRA’S SKIFF', x + 16, y + 26);
+  const kmh = p.mounted ? 43 : 30;
+  ctx.fillStyle = '#fff'; ctx.font = '900 26px system-ui'; ctx.textAlign = 'right';
+  ctx.fillText(`${kmh} km/h`, x + w - 16, y + 30);
+  ctx.textAlign = 'left'; ctx.fillStyle = '#cbd5e1'; ctx.font = 'bold 12px system-ui';
+  ctx.fillText(p.mounted ? 'R dismount · stamina drains slowly' : 'B dock · wind fills the sail', x + 16, y + 50);
+  ctx.fillStyle = '#26324a'; roundRect(ctx, x + 16, y + 60, w - 32, 13, 6); ctx.fill();
+  ctx.fillStyle = '#ffb703'; roundRect(ctx, x + 16, y + 60, (w - 32) * Math.max(0.06, p.stamina / p.maxStamina), 13, 6); ctx.fill();
 }
 
 function drawControlsHint(ctx, state) {
@@ -207,7 +237,7 @@ function drawToast(ctx, state) {
 }
 
 export function drawNpcDialogue(ctx, state, npc) {
-  const x = 330, y = 422, w = 620, h = 188;
+  const x = 330, y = 408, w = 620, h = 202;
   panel(ctx, x, y, w, h, 0.95);
   // portrait medallion
   ctx.fillStyle = npc.color; ctx.beginPath(); ctx.arc(x + 52, y + 56, 38, 0, 6.29); ctx.fill();
@@ -235,10 +265,20 @@ export function drawNpcDialogue(ctx, state, npc) {
   ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 1.8; ctx.stroke();
   ctx.fillStyle = '#ffe9a8';
   badgeLines.forEach((line, i) => ctx.fillText(line, x + 116, y + 82 + i * 18));
+  ctx.fillStyle = '#ff8fab'; ctx.font = '900 15px system-ui'; ctx.textAlign = 'center';
+  ctx.fillText(heartsText(npc), x + 52, y + 112);
+  ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 11px system-ui';
+  ctx.fillText(`${relationshipScore(npc)} deed-points`, x + 52, y + 130);
+  ctx.textAlign = 'left';
   ctx.fillStyle = '#f1f5f9'; ctx.font = 'italic 600 16px system-ui';
   wrapText(ctx, dialogueFor(npc, state.questIndex), x + 104, y + 64 + bh + 26, w - 128, 21, 2);
+  const perks = unlockedPerks(npc);
+  if (perks.length) {
+    ctx.fillStyle = '#8ff0b3'; ctx.font = '900 13px system-ui';
+    ctx.fillText(`✓ PERK OPEN: ${perks[0]}`, x + 104, y + h - 28);
+  }
   ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 11.5px system-ui';
-  ctx.fillText('E talk / give quest item · T trade (prices bend with memory)', x + 104, y + h - 10);
+  ctx.fillText('E talk / give quest item · T trade · N memory board', x + 104, y + h - 10);
 }
 
 function wrapLines(ctx, text, maxW, maxLines) {
@@ -269,6 +309,29 @@ function wrapText(ctx, text, x, y, maxW, lineH, maxLines) {
   if (line && lines < maxLines) ctx.fillText(line, x, y + lines * lineH);
 }
 
+// The coast remembers you: every named person's hearts, tier and deed count.
+export function drawMemoryBoard(ctx, state) {
+  const x = 966, y = 200, w = 300, h = 252;
+  panel(ctx, x, y, w, h, 0.96);
+  ctx.textAlign = 'left'; ctx.fillStyle = '#ff8fab'; ctx.font = '900 16px system-ui';
+  ctx.fillText('♥ THE COAST REMEMBERS YOU', x + 16, y + 30);
+  ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 11px system-ui';
+  ctx.fillText('deeds → hearts → mood → prices & perks', x + 16, y + 50);
+  state.npcs.forEach((npc, i) => {
+    const yy = y + 82 + i * 32;
+    ctx.fillStyle = npc.color; ctx.beginPath(); ctx.arc(x + 24, yy - 5, 9, 0, 6.29); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = '900 14px system-ui';
+    ctx.fillText(npc.name.split(' ')[0], x + 42, yy);
+    ctx.fillStyle = '#ff8fab'; ctx.font = '13px system-ui';
+    ctx.fillText(heartsText(npc), x + 104, yy);
+    ctx.fillStyle = '#cbd5e1'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'right';
+    ctx.fillText(`${npc.mood} · ${npc.memory.length} deeds`, x + w - 14, yy);
+    ctx.textAlign = 'left';
+  });
+  ctx.fillStyle = '#94a3b8'; ctx.font = 'italic bold 11.5px system-ui';
+  ctx.fillText('Big deeds spread as gossip to everyone.', x + 16, y + h - 14);
+}
+
 function drawBigMap(ctx, state) {
   ctx.fillStyle = 'rgba(5,10,20,.62)'; ctx.fillRect(0, 0, 1280, 720);
   const x = 36, y = 96, w = 830, h = 528;
@@ -277,23 +340,26 @@ function drawBigMap(ctx, state) {
   ctx.fillText('THE SUNKEN LANTERN COAST — world map', x + 24, y + 40);
   ctx.fillStyle = '#cbd5e1'; ctx.font = 'bold 13.5px system-ui';
   ctx.fillText(`Route: Harbor → Pinegate → Sunken Crown → Glass Oasis → Mistmarsh · ★ ${state.player.shards}/12 shards · ${state.shrinesLit.length}/5 shrines lit`, x + 24, y + 66);
-  const mx = x + 26, my = y + 84, mw = w - 52, mh = h - 150;
+  const mx = x + 26, my = y + 84, mw = w - 52, mh = h - 196;
   const sx = (wx) => mx + wx / WORLD.width * mw;
   const sy = (wy) => my + wy / WORLD.height * mh;
   for (const b of BIOMES) {
     ctx.fillStyle = b.ground;
     ctx.beginPath(); ctx.ellipse(sx(b.x + b.w / 2), sy(b.y + b.h / 2), b.w / WORLD.width * mw / 2, b.h / WORLD.height * mh / 2, 0, 0, 6.29); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.font = '900 15px system-ui'; ctx.textAlign = 'center';
-    ctx.fillText(b.name, sx(b.x + b.w / 2), sy(b.y + b.h / 2) - 34);
+    ctx.fillText(b.name, sx(b.x + b.w / 2), sy(b.y + b.h / 2) - 38);
+    ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.font = 'bold 11px system-ui';
+    ctx.fillText(BIOME_NOTES[b.id] || '', sx(b.x + b.w / 2), sy(b.y + b.h / 2) - 22);
   }
   ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 4; ctx.setLineDash([9, 7]);
   ctx.beginPath();
   LANTERN_ROAD.forEach(([wx, wy], i) => { i ? ctx.lineTo(sx(wx), sy(wy)) : ctx.moveTo(sx(wx), sy(wy)); });
   ctx.stroke(); ctx.setLineDash([]);
   for (const l of LANDMARKS) {
-    ctx.font = '26px serif'; ctx.textAlign = 'center'; ctx.fillText(l.icon, sx(l.x), sy(l.y));
+    const lx = l.id === 'dunearch' ? sx(l.x) - 34 : sx(l.x);
+    ctx.font = '26px serif'; ctx.textAlign = 'center'; ctx.fillText(l.icon, lx, sy(l.y));
     ctx.fillStyle = '#fff'; ctx.font = 'bold 12.5px system-ui';
-    ctx.fillText(l.name, sx(l.x), sy(l.y) + 20);
+    ctx.fillText(l.name, lx, sy(l.y) + 20);
   }
   for (const s of state.shrines) {
     ctx.font = '20px serif'; ctx.fillText(state.shrinesLit.includes(s.id) ? '🏮' : '🕯', sx(s.x), sy(s.y));
@@ -302,8 +368,30 @@ function drawBigMap(ctx, state) {
   ctx.fillStyle = '#ff5d8f'; ctx.beginPath(); ctx.arc(px, py, 10, 0, 6.29); ctx.fill();
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
   ctx.fillStyle = '#fff'; ctx.font = '900 13px system-ui'; ctx.fillText('YOU', px, py - 16);
-  ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'left';
-  ctx.fillText('Keys 1–5: fast-travel to a lit shrine · M close map · dashed gold = lantern road', x + 26, y + h - 22);
+  // legend, fast-travel chips with distance + bearing, collectible ledger
+  const ledger = collectibleLedger(state);
+  ctx.textAlign = 'left'; ctx.fillStyle = '#cbd5e1'; ctx.font = 'bold 12.5px system-ui';
+  ctx.fillText('LEGEND — dashed gold: lantern road · 🏮 lit shrine · 🕯 unlit · ★ sun shard · ! quest · ● person', x + 24, y + h - 78);
+  ctx.fillStyle = '#ffd166'; ctx.font = '900 12.5px system-ui';
+  ctx.fillText('FAST TRAVEL', x + 24, y + h - 50);
+  fastTravelMenuEntries(state.player, state.shrinesLit).forEach((entry, i) => {
+    const cx = x + 118 + i * 140;
+    ctx.fillStyle = entry.lit ? 'rgba(255,209,102,.22)' : 'rgba(255,255,255,.07)';
+    roundRect(ctx, cx, y + h - 66, 132, 24, 8); ctx.fill();
+    ctx.strokeStyle = entry.lit ? '#ffd166' : '#475569'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = entry.lit ? '#ffe9a8' : '#94a3b8'; ctx.font = '900 11.5px system-ui'; ctx.textAlign = 'center';
+    ctx.fillText(`${entry.key} ${entry.name} ${entry.bearing} · ${entry.metres} m`, cx + 66, y + h - 50);
+  });
+  ctx.textAlign = 'left'; ctx.fillStyle = '#ffe45e'; ctx.font = '900 13px system-ui';
+  ctx.fillText(`COLLECTIBLES ★ Sun shards ${ledger.shards}/12 · 🏮 Shrines ${ledger.shrines}/5 · Harbor lanterns ${ledger.lanterns}/3 · coast ${ledger.coastLit}% lit`, x + 24, y + h - 24);
+  ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 11.5px system-ui'; ctx.textAlign = 'right';
+  ctx.fillText(`lantern road ${totalRouteMetres()} m · M close`, x + w - 20, y + h - 24);
+  const remembered = state.npcs.filter((n) => n.memory.length);
+  if (remembered.length) {
+    ctx.textAlign = 'left'; ctx.fillStyle = '#ff8fab'; ctx.font = '900 12.5px system-ui';
+    const line = remembered.map((n) => `${n.name.split(' ')[0]} ${heartsText(n)} ${n.mood}`).join(' · ');
+    ctx.fillText(`♥ REMEMBERED BY: ${line}`, x + 24, y + h - 102);
+  }
 }
 
 function drawQuestLog(ctx, state) {
@@ -318,7 +406,7 @@ function drawQuestLog(ctx, state) {
     ctx.font = '900 15px system-ui';
     ctx.fillText(`${done ? '✓' : active ? '▶' : '○'} ${q.title}`, x + 20, yy);
     ctx.fillStyle = '#cbd5e1'; ctx.font = '12.5px system-ui';
-    ctx.fillText(active ? `${q.detail} (${Math.min(state.questProgress, q.target)}/${q.target})` : q.reward, x + 42, yy + 19);
+    ctx.fillText(active ? `${q.detail.split(' (')[0]} (${Math.min(state.questProgress, q.target)}/${q.target})` : q.reward, x + 42, yy + 19);
   });
 }
 
@@ -326,9 +414,9 @@ function drawTradePanel(ctx, state, npc) {
   const x = 28, y = 200, w = 360, h = 300;
   panel(ctx, x, y, w, h, 0.96);
   ctx.fillStyle = '#ffd166'; ctx.font = '900 19px system-ui'; ctx.textAlign = 'left';
-  ctx.fillText(`🪙 TRADE — ${npc.name.split(' ')[0]}`, x + 18, y + 34);
+  ctx.fillText(`TRADE — ${npc.name.split(' ')[0]} ${heartsText(npc)}`, x + 18, y + 34);
   ctx.fillStyle = '#cbd5e1'; ctx.font = 'bold 12.5px system-ui';
-  ctx.fillText(`Mood ${npc.mood} · memory moves prices`, x + 18, y + 56);
+  ctx.fillText(`Mood ${npc.mood} · ${priceReason(npc, 'fish')}`, x + 18, y + 56);
   const rows = [['fish', '🐟 Silverfin'], ['ore', '⛏ Crown Ore'], ['herb', '🌿 Ember Herb'], ['wood', '🪵 Pinewood']];
   rows.forEach(([key, name], i) => {
     const yy = y + 92 + i * 42;

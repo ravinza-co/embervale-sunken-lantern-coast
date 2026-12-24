@@ -2,6 +2,10 @@
 // volcano, lighthouse beam, oasis, marsh mist, and characters big enough to
 // read at screenshot size. Everything is drawn in code — no image assets.
 import { BIOMES, LANDMARKS, LANTERN_ROAD, WORLD, biomeAt } from './world-map-biomes-landmarks.js';
+import {
+  drawBiomeGroundTexture, drawDuskGodRaysStarsMotes,
+  drawLandmarkSpectacle, drawWaterSparkleFoamReflections,
+} from './spectacle-bunting-palms-godrays.js';
 
 export function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -44,6 +48,7 @@ export function drawGround(ctx, state, cam) {
     for (let s = 0; s < 5; s++) { wx += 46; wy += (s % 2 ? 34 : -18); ctx.lineTo(wx - cam.x, wy - cam.y); }
     ctx.stroke();
   }
+  drawBiomeGroundTexture(ctx, state, cam);
   drawWater(ctx, state, cam);
   drawLanternRoad(ctx, state, cam);
 }
@@ -71,6 +76,7 @@ function drawWater(ctx, state, cam) {
       ctx.stroke();
     }
   }
+  drawWaterSparkleFoamReflections(ctx, state, cam, pools);
 }
 
 function drawLanternRoad(ctx, state, cam) {
@@ -109,6 +115,7 @@ export function drawScenery(ctx, state, cam) {
   drawVolcanoAndLighthouse(ctx, state, cam);
   items.filter((i) => i.y - cam.y > -160 && i.y - cam.y < 900).sort((a, b) => a.y - b.y).forEach((i) => i.draw());
   drawNodesShardsShrines(ctx, state, cam);
+  drawLandmarkSpectacle(ctx, state, cam);
   drawLandmarkSigns(ctx, state, cam);
 }
 
@@ -475,6 +482,7 @@ export function drawEnemy(ctx, e, cam, t) {
 }
 
 export function drawDayWeather(ctx, state) {
+  drawDuskGodRaysStarsMotes(ctx, state);
   const day = state.dayTime; // 0 dawn, .5 noon, 1 midnight-ish
   const dusk = Math.max(0, 1 - Math.abs(day - 0.78) * 4);
   const night = Math.max(0, (day - 0.82) * 4) + Math.max(0, (0.08 - day) * 6);

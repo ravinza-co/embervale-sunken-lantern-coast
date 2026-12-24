@@ -43,6 +43,7 @@ your progress autosaves in the browser.
 | H | Drink an ember tonic |
 | M | World map |
 | Q | Quest log |
+| N | Memory board — the coast remembers you |
 | 1–5 | Fast-travel to a lit shrine |
 
 ## The world
@@ -53,11 +54,15 @@ your progress autosaves in the browser.
   Landmarks are signed in the world: Widow Lighthouse, Pinegate Camp, the
   Sunken Crown Bell, Glass Oasis, Dune Arch, Mistmarsh Dock.
 - **People who remember** — Mira the Ferrymaster, Bram the Smith, Wren the
-  Fisher, Elder Sora and Kael the Dune Guide each keep a ledger of your
-  deeds. Their mood badge (Wary → Grateful → Warm → Trusted ♥), their
-  greeting, and the prices they pay all change because of what you actually
-  did: saved the skiff, gave silverfin, relit the lanterns, sold honest ore,
-  fought beside them.
+  Fisher, Elder Sora and Kael the Dune Guide each keep a weighted ledger of
+  your deeds. Hearts, mood tier (Wary → Grateful → Warm → Trusted ♥ →
+  Family ♥♥), greeting, favourite-gift premiums, trade prices and unlocked
+  perks all change because of what you actually did: saved the skiff, gave
+  silverfin, relit the lanterns, sold honest ore, fought beside them. Big
+  deeds spread as gossip, and the memory board (N) shows the whole coast's
+  hearts at once. The harbor has festival bunting, the dunes glass crystals,
+  the oasis palms, the marsh glow mushrooms, and dusk brings god-rays,
+  early stars and fireflies.
 - **A five-quest chain** — relight 3 harbor lanterns, catch 2 silverfin and
   feed the harbor, defeat 3 thorn sprites, craft an ember tonic, then cross
   the coast and ring the Sunken Crown bell. Quest banner, quest log and a
