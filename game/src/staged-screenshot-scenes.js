@@ -27,6 +27,8 @@ export function applyStagedShot(state, shot) {
     state.dayTime = 0.76; state.nearNpc = mira; state.showMemoryBoard = true;
     mira.x = 648; mira.y = 2095; // clear of the hero panel, facing the player
     state.toast = '🏮 Harbor lanterns lit — Mira remembers who lit them';
+    state.discoveredLandmarks = ['harbor', 'lighthouse', 'pinegate'];
+    state.discovery = { name: 'Widow Lighthouse', xp: 25 };
     state.toastTimer = 99;
     state.stag.x = 945; state.stag.y = 2110;
     state.skiff.x = 545; state.skiff.y = 2275; // Mira's skiff on the sunset water
@@ -50,6 +52,7 @@ export function applyStagedShot(state, shot) {
     state.dayTime = 0.30; state.time = 56; // pinewood rain front (herbs regrow)
     state.showMap = true; state.showQuests = true;
     state.toast = '🗺 Route planned: Pinegate → Sunken Crown → Glass Oasis';
+    state.discoveredLandmarks = ['harbor', 'lighthouse', 'pinegate', 'crown', 'oasis'];
     state.toastTimer = 99;
     state.stag.x = 690; state.stag.y = 1120;
   } else if (shot === 'npcmemory') {
@@ -69,6 +72,7 @@ export function applyStagedShot(state, shot) {
     state.questIndex = 2; state.questProgress = 0;
     state.dayTime = 0.42; state.nearNpc = mira; state.showTrade = true; state.showMemoryBoard = true;
     state.toast = '♥ QUEST COMPLETE: Feed the Harbor · 🎁 +15 coin — Mira remembers';
+    state.discoveredLandmarks = ['harbor', 'lighthouse', 'pinegate', 'crown'];
     state.toastTimer = 99;
     state.stag.x = 845; state.stag.y = 2095;
     state.npcs[1].x = 905; state.npcs[1].y = 1995; // Bram clear of the roofline
@@ -95,8 +99,13 @@ export function applyStagedShot(state, shot) {
     state.dayTime = 0.68;
     state.toast = '🦌 Ember stag at full gallop — ⭐ sun shard collected! 9/12';
     state.toastTimer = 99;
+    state.discoveredLandmarks = ['harbor', 'lighthouse', 'pinegate', 'crown', 'oasis', 'dunearch'];
     const husk = state.enemies.find((e) => e.id === 'husk-1');
-    if (husk) { husk.x = 2360; husk.y = 545; husk.homeX = 2360; husk.homeY = 545; }
+    if (husk) {
+      husk.x = 2360; husk.y = 545; husk.homeX = 2360; husk.homeY = 545;
+      husk.hp = 32; husk.elite = true;
+      state.elite = { name: 'Dune Husk', level: 5, hp: 32, maxHp: 45, weak: 'lantern oil' };
+    }
   }
   return state;
 }

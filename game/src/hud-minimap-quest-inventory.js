@@ -15,14 +15,14 @@
 // Every shot still names map / quest / inventory / NPC memory / health /
 // stamina; HUD_RECTS is exported so tests can prove panels never overlap.
 import {
-  BIOME_NOTES, LANDMARKS, LANTERN_ROAD, WORLD, BIOMES,
+  BIOME_NOTES, LANDMARKS, LANTERN_ROAD, SHRINES, WORLD, BIOMES,
   collectibleLedger, compassBearingLabel, fastTravelMenuEntries,
   routeDistanceMetres, totalRouteMetres,
 } from './world-map-biomes-landmarks.js';
 import {
-  DEED_WEIGHTS, ITEM_RARITY, QUESTS, RECIPES, canCraft, craftNeedsText, deedCard,
-  dialogueFor, gossipLine, heartsText, memoryBadge, priceReason, relationshipProgress,
-  relationshipScore, shortName, tradePrice, unlockedPerks,
+  DEED_WEIGHTS, DISCOVERY_XP, ITEM_RARITY, QUESTS, RECIPES, canCraft, craftNeedsText, deedCard,
+  dialogueFor, discoveryInfo, gossipLine, heartsText, memoryBadge, priceReason,
+  relationshipProgress, relationshipScore, reputationInfo, shortName, tradePrice, unlockedPerks,
 } from './npc-memory-quest-chain.js';
 import { roundRect } from './render-painted-world.js';
 
@@ -33,7 +33,11 @@ import { roundRect } from './render-painted-world.js';
 // inside the hero panel (memory sets the price), not in a rival panel.
 export const HUD_RECTS = {
   topBar: { x: 0, y: 0, w: 1280, h: 48 },
-  toast: { x: 420, y: 56, w: 560, h: 34 },
+  // C5: compass ribbon in the sky margin under the top bar, toast below
+  // it — both clear of the dialogue panel (ends x408), the minimap
+  // (starts x1072) and every character label (y>=118).
+  compass: { x: 424, y: 50, w: 572, h: 28 },
+  toast: { x: 420, y: 82, w: 560, h: 28 },
   minimap: { x: 1072, y: 58, w: 184, h: 184 },
   mapLabel: { x: 1072, y: 246, w: 184, h: 24 },
   questTracker: { x: 1004, y: 274, w: 260, h: 104 },
@@ -43,7 +47,12 @@ export const HUD_RECTS = {
   controls: { x: 16, y: 664, w: 356, h: 44 },
   hotbar: { x: 412, y: 628, w: 512, h: 80 },
   mountGauge: { x: 1004, y: 572, w: 260, h: 58 },
-  memoryChip: { x: 1004, y: 634, w: 260, h: 40 },
+  // C5: reputation/faction + discovery panel in the dead space under the
+  // travel gauge; bottom banner (discovery toast / elite bar) in the
+  // water margin above the hotbar, clear of dialogue and right column.
+  reputation: { x: 1004, y: 634, w: 260, h: 74 },
+  memoryChip: { x: 1004, y: 634, w: 260, h: 74 },
+  bottomBanner: { x: 424, y: 586, w: 392, h: 36 },
   bigMap: { x: 20, y: 100, w: 1240, h: 522 },
 };
 
@@ -111,8 +120,10 @@ function sleekBar(ctx, x, y, w, h, label, value, max, c0, c1) {
 }
 
 export function drawHud(ctx, state) {
+  if (!state.showMap) drawQuestBeacon(ctx, state); // world overlay, under panels
   if (state.showMap) drawBigMap(ctx, state);
   drawTopBar(ctx, state);
+  if (!state.showMap) drawCompassRibbon(ctx, state);
   if (state.toast && state.toastTimer > 0) drawToast(ctx, state);
   drawInventoryHotbar(ctx, state);
   if (state.showMap) return; // big map carries quest log + memory + legend
@@ -120,8 +131,9 @@ export function drawHud(ctx, state) {
   drawQuestTracker(ctx, state);
   if (state.showMemoryBoard) drawMemoryBoard(ctx, state);
   else if (state.showQuests) drawQuestLog(ctx, state);
-  else drawMemoryChip(ctx, state);
   drawVehicleGauge(ctx, state); // stag + skiff travel is always labelled
+  drawReputationPanel(ctx, state); // reputation/factions + discovery (+ memory label)
+  drawBottomBanner(ctx, state); // elite health bar, else discovery toast
   if (state.nearNpc) drawNpcDialogue(ctx, state, state.nearNpc); // hero panel; trade inside
   else if (!state.showTrade) drawControlsHint(ctx, state);
 }
@@ -182,19 +194,226 @@ function drawDayDial(ctx, cx, cy, dayTime) {
 }
 
 function drawToast(ctx, state) {
-  // Toast sits in the free centre band: clear of the hero panel on the
-  // left and the minimap on the right, shrinking its type before it
-  // ever touches either.
+  // Toast sits under the compass ribbon in world shots (y82, clear of
+  // character labels at y>=118); on the big map it keeps the y56 slot
+  // above the map sheet. Type shrinks before it touches either panel.
   const cx = state.showMap ? 640 : 700, maxW = state.showMap ? 760 : 560;
+  const y = state.showMap ? 56 : HUD_RECTS.toast.y, h = state.showMap ? 34 : HUD_RECTS.toast.h;
   let size = 15;
   ctx.font = `900 ${size}px system-ui`;
   while (ctx.measureText(state.toast).width + 44 > maxW && size > 11) {
     size -= 0.5; ctx.font = `900 ${size}px system-ui`;
   }
   const w = Math.min(maxW, ctx.measureText(state.toast).width + 44);
-  const r = { x: cx - w / 2, y: 56, w, h: 34 };
-  panel(ctx, r, 0.92, 17);
-  text(ctx, state.toast, cx, 78, `900 ${size}px system-ui`, '#ffe45e', 'center');
+  const r = { x: cx - w / 2, y, w, h };
+  panel(ctx, r, 0.92, h / 2);
+  text(ctx, state.toast, cx, y + h / 2 + size * 0.36, `900 ${size}px system-ui`, '#ffe45e', 'center');
+}
+
+
+// --- C5 systems depth -------------------------------------------------
+// Compass ribbon: heading-centred bearing strip. Markers are the quest
+// objective, the nearest landmark and the nearest lit shrine (fast
+// travel), each with its distance; cardinals ride behind them. Marker
+// x positions are de-overlapped in compassMarkersInfo so pills never
+// collide however the bearings cluster.
+const wrapDeg = (d) => ((d + 540) % 360) - 180;
+const bearingDeg = (from, to) => (Math.atan2(to.x - from.x, -(to.y - from.y)) * 180 / Math.PI + 360) % 360;
+
+export function compassMarkersInfo(state) {
+  const r = HUD_RECTS.compass, p = state.player;
+  const heading = p.facing > 0 ? 90 : 270; // E / W, the way the sprite faces
+  const toX = (rel) => r.x + r.w / 2 + (rel / 180) * (r.w / 2 - 34);
+  const cardinals = [['N', 0], ['E', 90], ['S', 180], ['W', 270]]
+    .map(([ch, deg]) => ({ ch, rel: wrapDeg(deg - heading) }))
+    .filter((c) => Math.abs(c.rel) <= 165)
+    .map((c) => ({ ...c, x: toX(c.rel) }));
+  const nearest = (list) => [...list].sort((a, b) =>
+    Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+  const raw = [];
+  const target = questTarget(state);
+  if (target) raw.push({ kind: 'quest', icon: '◆', name: 'Quest objective', at: target });
+  const landmark = nearest(LANDMARKS);
+  if (landmark) raw.push({ kind: 'landmark', icon: landmark.icon, name: landmark.name, at: landmark });
+  const litShrines = SHRINES.filter((sh) => (state.shrinesLit || []).includes(sh.id));
+  const shrine = nearest(litShrines.length ? litShrines : SHRINES);
+  if (shrine) raw.push({ kind: 'shrine', icon: '🏮', name: `${shrine.name} fast travel`, at: shrine });
+  const markers = raw.map((m) => {
+    const rel = wrapDeg(bearingDeg(p, m.at) - heading);
+    return {
+      kind: m.kind, icon: m.icon, name: m.name, rel,
+      metres: routeDistanceMetres(p, m.at),
+      bearing: compassBearingLabel(p, m.at),
+      behind: Math.abs(rel) > 150,
+      x: toX(rel),
+    };
+  }).sort((a, b) => a.x - b.x);
+  // de-overlap pills (58px pitch), then pull back inside the ribbon
+  for (let i = 1; i < markers.length; i++) {
+    if (markers[i].x < markers[i - 1].x + 58) markers[i].x = markers[i - 1].x + 58;
+  }
+  for (let i = markers.length - 1; i >= 0; i--) {
+    const maxX = r.x + r.w - 34 - (markers.length - 1 - i) * 58;
+    if (markers[i].x > maxX) markers[i].x = maxX;
+    if (markers[i].x < r.x + 34) markers[i].x = r.x + 34;
+  }
+  return { heading, headingLabel: heading === 90 ? 'E' : 'W', cardinals, markers };
+}
+
+function drawCompassRibbon(ctx, state) {
+  const r = HUD_RECTS.compass, info = compassMarkersInfo(state);
+  panel(ctx, r, 0.88, 14);
+  text(ctx, '🧭', r.x + 17, r.y + 19, '13px serif', '#fff', 'center');
+  // bearing ticks every 30 degrees of relative bearing
+  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.2;
+  for (let rel = -150; rel <= 150; rel += 30) {
+    const x = r.x + r.w / 2 + (rel / 180) * (r.w / 2 - 34);
+    ctx.beginPath(); ctx.moveTo(x, r.y + r.h - 6); ctx.lineTo(x, r.y + r.h - 2); ctx.stroke();
+  }
+  for (const c of info.cardinals) {
+    text(ctx, c.ch, c.x, r.y + 19, '900 12px system-ui',
+      c.ch === 'N' ? '#ff5d5d' : 'rgba(255,255,255,.75)', 'center');
+  }
+  // heading caret at ribbon centre
+  ctx.fillStyle = GOLD;
+  ctx.beginPath();
+  ctx.moveTo(r.x + r.w / 2 - 6, r.y + 1); ctx.lineTo(r.x + r.w / 2 + 6, r.y + 1);
+  ctx.lineTo(r.x + r.w / 2, r.y + 8); ctx.closePath(); ctx.fill();
+  for (const m of info.markers) {
+    const label = `${m.behind ? (m.rel < 0 ? '◀' : '▶') : ''}${m.icon} ${m.metres}m`;
+    ctx.fillStyle = m.kind === 'quest' ? 'rgba(157,44,92,.95)' : 'rgba(8,14,24,.92)';
+    roundRect(ctx, m.x - 27, r.y + 4, 54, 20, 10); ctx.fill();
+    ctx.strokeStyle = m.kind === 'quest' ? '#ff8fab' : 'rgba(255,209,102,.7)';
+    ctx.lineWidth = 1.3; ctx.stroke();
+    text(ctx, label, m.x, r.y + 18, '900 10.5px system-ui',
+      m.kind === 'quest' ? '#fff' : '#ffe9a8', 'center');
+  }
+}
+
+// Quest beacon: a pulsing diamond over the objective in the world, with
+// distance + bearing. Off-screen targets clamp to the centre band edge
+// with a direction arrow, so the diamond never hides under a panel.
+export function questBeaconInfo(state) {
+  const target = questTarget(state);
+  if (!target) return null;
+  const p = state.player;
+  const camX = Math.max(0, Math.min(WORLD.width - 1280, p.x - 640));
+  const camY = Math.max(0, Math.min(WORLD.height - 720, p.y - 380));
+  const tx = target.x - camX, ty = target.y - camY;
+  const onScreen = tx >= 424 && tx <= 996 && ty >= 130 && ty <= 620;
+  const diamondX = onScreen
+    ? Math.max(452, Math.min(968, tx + (tx < 800 ? 64 : -64)))
+    : Math.max(452, Math.min(968, tx));
+  const diamondY = onScreen
+    ? Math.max(150, Math.min(540, ty - 150))
+    : Math.max(170, Math.min(520, ty - 60));
+  return {
+    target, tx, ty, onScreen, diamondX, diamondY,
+    metres: routeDistanceMetres(p, target),
+    bearing: compassBearingLabel(p, target),
+    arrow: onScreen ? '' : ty < 130 ? '▲' : ty > 620 ? '▼' : tx < 424 ? '◀' : '▶',
+  };
+}
+
+function drawQuestBeacon(ctx, state) {
+  const info = questBeaconInfo(state);
+  if (!info) return;
+  const { diamondX: x, diamondY: y } = info;
+  if (info.onScreen) { // faint beam from diamond down to the objective
+    ctx.strokeStyle = 'rgba(255,93,143,.55)'; ctx.lineWidth = 2; ctx.setLineDash([5, 6]);
+    ctx.beginPath(); ctx.moveTo(x, y + 16); ctx.lineTo(info.tx, info.ty - 46); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  const pulse = 13 + Math.sin((state.time || 0) * 4) * 2.5;
+  ctx.save();
+  ctx.shadowColor = '#ff5d8f'; ctx.shadowBlur = 14;
+  ctx.fillStyle = '#ff5d8f'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(x, y - pulse); ctx.lineTo(x + pulse * 0.72, y);
+  ctx.lineTo(x, y + pulse); ctx.lineTo(x - pulse * 0.72, y);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  text(ctx, '!', x, y + 5, '900 13px system-ui', '#fff', 'center');
+  const label = `${info.arrow ? info.arrow + ' ' : ''}◆ ${info.metres} m ${info.bearing}`;
+  ctx.font = '900 11.5px system-ui';
+  const w = ctx.measureText(label).width + 20;
+  const px = Math.max(424, Math.min(996 - w, x + 20));
+  ctx.fillStyle = 'rgba(157,44,92,.94)';
+  roundRect(ctx, px, y - 11, w, 22, 11); ctx.fill();
+  ctx.strokeStyle = '#ff8fab'; ctx.lineWidth = 1.4; ctx.stroke();
+  text(ctx, label, px + w / 2, y + 4, '900 11.5px system-ui', '#fff', 'center');
+}
+
+// Elite bar data: staged/nearby elite enemy, exported for tests.
+export function eliteBarInfo(state) {
+  const e = state.elite || (state.enemies || []).find((en) => en.elite && en.alive);
+  if (!e || e.hp <= 0) return null;
+  return {
+    name: e.name, level: e.level || 5, hp: e.hp, maxHp: e.maxHp,
+    frac: Math.max(0, Math.min(1, e.hp / e.maxHp)),
+    weak: e.weak || 'lantern oil',
+    text: `☠ ELITE · ${e.name} Lv${e.level || 5}`,
+  };
+}
+
+function drawBottomBanner(ctx, state) {
+  const r = HUD_RECTS.bottomBanner, elite = eliteBarInfo(state);
+  if (elite) {
+    panel(ctx, r, 0.94, 12);
+    ctx.strokeStyle = 'rgba(255,93,93,.8)'; ctx.lineWidth = 1.8;
+    roundRect(ctx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 11); ctx.stroke();
+    text(ctx, elite.text, r.x + 14, r.y + 16, '900 12.5px system-ui', '#ffb3b3');
+    text(ctx, `weak: ${elite.weak}`, r.x + r.w - 14, r.y + 16,
+      '900 11px system-ui', '#fff', 'right');
+    sleekBar(ctx, r.x + 14, r.y + 21, r.w - 28, 11, 'ELITE HP', elite.hp, elite.maxHp, '#9d2c2c', '#ff5d5d');
+    return;
+  }
+  if (!state.discovery) return;
+  panel(ctx, r, 0.94, 12);
+  ctx.strokeStyle = 'rgba(255,209,102,.9)'; ctx.lineWidth = 1.8;
+  roundRect(ctx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 11); ctx.stroke();
+  text(ctx, '✦ NEW LANDMARK DISCOVERED', r.x + r.w / 2, r.y + 15,
+    '900 10.5px system-ui', '#9be7ff', 'center');
+  const line = `${state.discovery.name}  +${state.discovery.xp || DISCOVERY_XP} XP`;
+  let size = 15;
+  ctx.font = `900 ${size}px system-ui`;
+  while (ctx.measureText(line).width > r.w - 32 && size > 11) {
+    size -= 0.5; ctx.font = `900 ${size}px system-ui`;
+  }
+  text(ctx, line, r.x + r.w / 2, r.y + 31, `900 ${size}px system-ui`, '#ffe45e', 'center');
+}
+
+// Reputation/faction strip + discovery count under the travel gauge.
+// When the memory board is closed this panel also carries the always-on
+// NPC-memory label, so memory is named in every frame either way.
+function drawReputationPanel(ctx, state) {
+  const r = HUD_RECTS.reputation;
+  const rep = reputationInfo(state.npcs);
+  const disc = discoveryInfo(state.discoveredLandmarks, LANDMARKS.length);
+  panel(ctx, r, 0.92, 13);
+  text(ctx, '⚑ REPUTATION', r.x + 13, r.y + 18, '900 11px system-ui', GOLD);
+  text(ctx, `${rep.tier} · ${rep.total} pts`, r.x + r.w - 13, r.y + 18,
+    '900 12px system-ui', '#fff', 'right');
+  ctx.fillStyle = 'rgba(255,255,255,.14)';
+  roundRect(ctx, r.x + 13, r.y + 24, r.w - 26, 7, 3.5); ctx.fill();
+  if (rep.frac > 0.02) {
+    const g = ctx.createLinearGradient(r.x, 0, r.x + r.w, 0);
+    g.addColorStop(0, '#ff8fab'); g.addColorStop(1, GOLD);
+    ctx.fillStyle = g;
+    roundRect(ctx, r.x + 14, r.y + 25, Math.max(7, (r.w - 28) * rep.frac), 5, 2.5); ctx.fill();
+  }
+  text(ctx, `✦ DISCOVERED ${disc.count}/${disc.total}`, r.x + 13, r.y + 47, '900 12px system-ui', '#9be7ff');
+  text(ctx, `+${DISCOVERY_XP} XP each`, r.x + r.w - 13, r.y + 47,
+    '900 10.5px system-ui', '#94a3b8', 'right');
+  if (state.showMemoryBoard || state.showQuests) {
+    text(ctx, rep.factionText, r.x + 13, r.y + 66, '900 11.5px system-ui', '#cbd5e1');
+  } else {
+    const best = [...state.npcs].sort((a, b) => relationshipScore(b) - relationshipScore(a))[0];
+    const who = best && best.memory.length
+      ? `♥ NPC MEMORY ${shortName(best)} ${heartsText(best)} ${best.mood}`
+      : '♥ NPC MEMORY — no deeds yet';
+    text(ctx, who, r.x + 13, r.y + 66, '900 11.5px system-ui', '#ff8fab');
+  }
 }
 
 // --- Terrain map painting, shared by minimap and big map ---
@@ -689,19 +908,6 @@ function drawControlsHint(ctx, state) {
   text(ctx, 'F fish · R stag · B skiff · M map · Q quests · N memory', r.x + 12, r.y + 36, 'bold 11px system-ui', '#94a3b8');
 }
 
-// Always-on NPC memory label: who remembers you most, right now.
-function drawMemoryChip(ctx, state) {
-  const r = HUD_RECTS.memoryChip;
-  panel(ctx, r, 0.9, 13);
-  const best = [...state.npcs].sort((a, b) => relationshipScore(b) - relationshipScore(a))[0];
-  const who = best && best.memory.length
-    ? `${shortName(best)} ${heartsText(best)} ${best.mood} · ${best.memory.length} deeds`
-    : 'no deeds yet — help someone';
-  text(ctx, '♥ NPC MEMORY', r.x + 13, r.y + 16, '900 11px system-ui', '#ff8fab');
-  text(ctx, 'N board', r.x + r.w - 13, r.y + 16, '900 11px system-ui', '#94a3b8', 'right');
-  text(ctx, who, r.x + 13, r.y + 35, '900 14px system-ui', '#fff');
-}
-
 // THE HERO PANEL (variant B4): NPC memory at reading size. Big mood pill,
 // big hearts + progress to the next tier, the person's actual speech in a
 // bubble, then deed -> consequence cards stacked large. Trade prices, when
@@ -910,6 +1116,15 @@ function drawBigMap(ctx, state) {
   roundRect(ctx, r.x + r.w - 22 - skyW, r.y + 16, skyW, 26, 13); ctx.fill();
   ctx.strokeStyle = 'rgba(255,209,102,.6)'; ctx.lineWidth = 1.4; ctx.stroke();
   text(ctx, skyPill, r.x + r.w - 22 - skyW / 2, r.y + 33.5, '900 12px system-ui', '#ffe9a8', 'center');
+  const rep = reputationInfo(state.npcs);
+  const disc = discoveryInfo(state.discoveredLandmarks, LANDMARKS.length);
+  const repPill = `⚑ ${rep.tier} ${rep.total}pts · ✦ ${disc.count}/${disc.total} discovered`;
+  ctx.font = '900 11.5px system-ui';
+  const repW = ctx.measureText(repPill).width + 24;
+  ctx.fillStyle = 'rgba(255,143,171,.16)';
+  roundRect(ctx, r.x + r.w - 22 - repW, r.y + 46, repW, 22, 11); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,143,171,.65)'; ctx.lineWidth = 1.3; ctx.stroke();
+  text(ctx, repPill, r.x + r.w - 22 - repW / 2, r.y + 61, '900 11.5px system-ui', '#ffb3c6', 'center');
   const mx = r.x + 22, my = r.y + 68, mw = 852, mh = 336;
   const { sx, sy } = drawTerrainMap(ctx, state, mx, my, mw, mh, { big: true });
   ctx.strokeStyle = 'rgba(255,209,102,.8)'; ctx.lineWidth = 2;

@@ -68,42 +68,135 @@ function ridgeLine(ctx, offset, baseY, peakMin, peakMax, seed, flatTop) {
 // keep the composition predictable in every staged shot; the palette
 // follows the day cycle (slate by day, indigo/plum with a sunset rim at
 // dusk, near-black with a moon rim at night).
+//
+// v5 spectacle pass: the whale now arcs through the FREE centre window
+// between the HUD panels (tail clear of the left panel, head clear of the
+// minimap/quest stack, back below the toast) instead of sliding under
+// them, and it carries the frame with it — a glowing orb trail sweeping
+// in behind its tail, festival fireworks bursting in the two sky gaps
+// beside it, soft light beams raining from its belly lanterns onto the
+// harbour, and its lantern-light shimmering in a reflection column on
+// the sunset water. All of it is drawn in the scenery pass, so the cast,
+// name pills and every HUD panel still land on top.
 export function drawLanternWhale(ctx, state, cam) {
   const t = state.time;
   const day = state.dayTime;
   const warm = Math.max(Math.max(0, 1 - Math.abs(day - 0.76) * 3.6),
     Math.max(0, 1 - Math.abs(day - 0.1) * 5) * 0.85);
   const night = Math.min(1, Math.max(0, (day - 0.84) * 5) + Math.max(0, (0.05 - day) * 8));
-  const cx = 500 - (cam.x % 900) * 0.07 + Math.sin(t * 0.16) * 16;
-  const cy = 138 + Math.sin(t * 0.45) * 6;
-  const L = 800; // nose-to-tail length: reads at thumbnail size
+  const cx = 712 - (cam.x % 900) * 0.04 + Math.sin(t * 0.16) * 10;
+  const cy = 164 + Math.sin(t * 0.45) * 5;
+  const L = 545; // nose-to-tail: fills the centre window, hides under no panel
+  const festive = Math.max(warm, night);
+  const orbColors = ['#ffd166', '#ff8fab', '#7fe7dc', '#fff3c4'];
+  if (festive > 0.2) {
+    // light beams: the belly lanterns pour soft gold cones onto the town
+    // and water below — drawn first, so houses and cast stand in the light
+    for (let i = 0; i < 5; i++) {
+      const bx = cx - L * 0.24 + i * L * 0.13;
+      const sway = Math.sin(t * 0.6 + i * 1.4) * 12;
+      const beam = ctx.createLinearGradient(0, cy + 52, 0, cy + 372);
+      beam.addColorStop(0, `rgba(255,205,110,${0.20 * festive})`);
+      beam.addColorStop(1, 'rgba(255,205,110,0)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(bx - 13, cy + 52); ctx.lineTo(bx + 13, cy + 52);
+      ctx.lineTo(bx + 74 + sway, cy + 372); ctx.lineTo(bx - 74 + sway, cy + 372);
+      ctx.closePath(); ctx.fill();
+    }
+    // orb trail arcing in behind the tail: the whale's wake in the sky
+    const trailPt = (u) => {
+      const x0 = cx - 500, y0 = cy + 150, x1 = cx - 420, y1 = cy - 96;
+      const x2 = cx - L * 0.52, y2 = cy - 16;
+      return [(1 - u) * (1 - u) * x0 + 2 * (1 - u) * u * x1 + u * u * x2,
+        (1 - u) * (1 - u) * y0 + 2 * (1 - u) * u * y1 + u * u * y2];
+    };
+    for (const [wdt, alpha] of [[15, 0.10], [6, 0.22]]) {
+      ctx.strokeStyle = `rgba(255,196,110,${alpha * festive})`;
+      ctx.lineWidth = wdt; ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let i = 0; i <= 24; i++) { const [px, py] = trailPt(i / 24); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+      ctx.stroke();
+    }
+    for (let i = 0; i < 26; i++) {
+      const u = i / 25;
+      const [px, py] = trailPt(u);
+      const r = 2.6 + u * 8.5 + Math.sin(t * 2.2 + i * 1.7) * 1.1;
+      ctx.globalAlpha = (0.25 + u * 0.75) * festive;
+      glow(ctx, px, py, r * 3.1, 'rgba(255,196,96,.9)');
+      ctx.fillStyle = orbColors[i % 4];
+      ctx.beginPath(); ctx.arc(px, py, r, 0, 6.29); ctx.fill();
+      ctx.fillStyle = '#fffbe8';
+      ctx.beginPath(); ctx.arc(px, py, r * 0.42, 0, 6.29); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    // festival fireworks in the two sky gaps flanking the whale: full
+    // bursts with drooping spark trails, twinkling rather than fading out
+    for (const [fx, fy, fr, seed] of [[cx - 258, cy - 74, 56, 0], [cx + 250, cy - 66, 60, 3.1]]) {
+      glow(ctx, fx, fy, fr * 1.25, 'rgba(255,209,102,.55)');
+      for (let i = 0; i < 22; i++) {
+        const a = (i / 22) * 6.283 + seed;
+        const reach = fr * (0.62 + hash(i * 3.7 + seed) * 0.45);
+        const ex = fx + Math.cos(a) * reach, ey = fy + Math.sin(a) * reach * 0.92 + reach * 0.16;
+        const tw = 0.55 + 0.45 * Math.sin(t * 3.1 + i * 2.3 + seed);
+        ctx.strokeStyle = orbColors[i % 4];
+        ctx.globalAlpha = 0.85 * tw * festive; ctx.lineWidth = 3; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(fx + Math.cos(a) * reach * 0.34, fy + Math.sin(a) * reach * 0.3);
+        ctx.quadraticCurveTo(fx + Math.cos(a) * reach * 0.78, fy + Math.sin(a) * reach * 0.72, ex, ey);
+        ctx.stroke();
+        ctx.globalAlpha = tw * festive;
+        ctx.fillStyle = '#fffbe8';
+        ctx.beginPath(); ctx.arc(ex, ey, 3.4, 0, 6.29); ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      ctx.fillStyle = '#fff3c4';
+      ctx.beginPath(); ctx.arc(fx, fy, 5, 0, 6.29); ctx.fill();
+    }
+    // lantern-light reflection column on the harbour water under the whale
+    if (biomeAt(state.player.x, state.player.y).id === 'harbor') {
+      for (let i = 0; i < 30; i++) {
+        const u = i / 29;
+        const ry = 492 + u * 152;
+        const spread = 46 + u * 168;
+        const rx = cx + 26 + (hash(i * 5.71 + 2) - 0.5) * 2 * spread
+          + Math.sin(t * 2 + i * 2.1) * 8;
+        const len = 20 + hash(i * 8.3 + 4) * (30 + u * 64);
+        const tw = 0.4 + 0.6 * Math.abs(Math.sin(t * 2.6 + i * 1.93));
+        ctx.strokeStyle = i % 5 === 3 ? `rgba(255,143,171,${0.8 * tw})`
+          : i % 5 === 4 ? `rgba(127,231,220,${0.75 * tw})` : `rgba(255,198,92,${0.92 * tw})`;
+        ctx.lineWidth = 3 + u * 2.6; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(rx - len / 2, ry); ctx.lineTo(rx + len / 2, ry); ctx.stroke();
+      }
+    }
+  }
   // near-black indigo: the ridges behind it are mid-purple and the dusk
   // washes lift everything, so the whale must start almost black to stay
   // the darkest shape in the sky at thumbnail size
   const body = night > 0.5 ? '#07061a' : warm > 0.25 ? '#0a0820' : '#1d3850';
-  const belly = night > 0.5 ? '#2c2a5e' : warm > 0.25 ? '#c06a92' : '#b8d8e8';
+  const belly = night > 0.5 ? '#2c2a5e' : warm > 0.25 ? '#8a4a72' : '#b8d8e8';
   const rim = night > 0.5 ? 'rgba(220,232,255,.85)' : warm > 0.25 ? 'rgba(255,170,90,.95)' : 'rgba(255,255,255,.8)';
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.scale(0.9, 0.9);
-  ctx.rotate(Math.sin(t * 0.45 + 0.6) * 0.018);
+  ctx.scale(1, 0.88);
+  ctx.rotate(-0.045 + Math.sin(t * 0.45 + 0.6) * 0.018); // arcing up toward the sun
   // tail stock + fluke, swept up behind (left), slow beat
   const beat = Math.sin(t * 0.9) * 9;
   ctx.fillStyle = body;
   ctx.beginPath();
   ctx.moveTo(-L * 0.34, -8);
-  ctx.quadraticCurveTo(-L * 0.44, -26 + beat, -L * 0.50, -38 + beat);
-  ctx.quadraticCurveTo(-L * 0.56, -68 + beat, -L * 0.52, -32 + beat);
+  ctx.quadraticCurveTo(-L * 0.44, -30 + beat, -L * 0.51, -46 + beat);
+  ctx.quadraticCurveTo(-L * 0.58, -86 + beat, -L * 0.53, -36 + beat);
   ctx.quadraticCurveTo(-L * 0.48, -10 + beat, -L * 0.45, 0 + beat);
-  ctx.quadraticCurveTo(-L * 0.52, 28 + beat, -L * 0.54, 54 + beat);
+  ctx.quadraticCurveTo(-L * 0.53, 34 + beat, -L * 0.55, 68 + beat);
   ctx.quadraticCurveTo(-L * 0.46, 36 + beat, -L * 0.39, 18);
   ctx.quadraticCurveTo(-L * 0.34, 10, -L * 0.30, 12);
   ctx.closePath(); ctx.fill();
   // dorsal fin on the back, so the silhouette reads whale, not disc
   ctx.beginPath();
-  ctx.moveTo(-L * 0.10, -66);
-  ctx.quadraticCurveTo(-L * 0.04, -104, L * 0.03, -108);
-  ctx.quadraticCurveTo(L * 0.02, -82, L * 0.07, -64);
+  ctx.moveTo(-L * 0.12, -64);
+  ctx.quadraticCurveTo(-L * 0.05, -98, L * 0.02, -100);
+  ctx.quadraticCurveTo(L * 0.02, -80, L * 0.07, -62);
   ctx.quadraticCurveTo(-L * 0.02, -58, -L * 0.10, -66);
   ctx.closePath(); ctx.fill();
   // body: blunt rounded head (right, toward the sun), tapering to the tail.
@@ -119,10 +212,10 @@ export function drawLanternWhale(ctx, state, cam) {
     ctx.quadraticCurveTo(-L * 0.24 * s, 66 * s, -L * 0.36 * s, 18 * s);
     ctx.closePath();
   };
-  ctx.fillStyle = warm > 0.25 ? 'rgba(255,200,130,.58)' : 'rgba(255,255,255,.45)';
-  bodyPath(1.07); ctx.fill();
+  ctx.fillStyle = warm > 0.25 ? 'rgba(255,200,130,.34)' : 'rgba(255,255,255,.4)';
+  bodyPath(1.04); ctx.fill();
   const g = ctx.createLinearGradient(0, -78, 0, 74);
-  g.addColorStop(0, body); g.addColorStop(0.66, body); g.addColorStop(1, belly);
+  g.addColorStop(0, body); g.addColorStop(0.8, body); g.addColorStop(1, belly);
   ctx.fillStyle = g;
   bodyPath(1); ctx.fill();
   // sunset rim light along the back and head
@@ -149,14 +242,14 @@ export function drawLanternWhale(ctx, state, cam) {
   // pectoral fin, swept back under the head
   ctx.fillStyle = body;
   ctx.beginPath();
-  ctx.moveTo(L * 0.18, 44);
-  ctx.quadraticCurveTo(L * 0.02, 104 + Math.sin(t * 0.9 + 1) * 6, -L * 0.13, 112);
-  ctx.quadraticCurveTo(L * 0.0, 70, L * 0.09, 40);
+  ctx.moveTo(L * 0.20, 42);
+  ctx.quadraticCurveTo(L * 0.0, 112 + Math.sin(t * 0.9 + 1) * 6, -L * 0.20, 124);
+  ctx.quadraticCurveTo(-L * 0.02, 72, L * 0.10, 38);
   ctx.closePath(); ctx.fill();
   ctx.strokeStyle = rim; ctx.lineWidth = 3.2;
   ctx.beginPath();
-  ctx.moveTo(L * 0.18, 44);
-  ctx.quadraticCurveTo(L * 0.02, 104 + Math.sin(t * 0.9 + 1) * 6, -L * 0.13, 112);
+  ctx.moveTo(L * 0.20, 42);
+  ctx.quadraticCurveTo(L * 0.0, 112 + Math.sin(t * 0.9 + 1) * 6, -L * 0.20, 124);
   ctx.stroke();
   // mouth line + glowing eye
   ctx.strokeStyle = 'rgba(16,12,34,.55)'; ctx.lineWidth = 3;
@@ -164,9 +257,9 @@ export function drawLanternWhale(ctx, state, cam) {
   ctx.moveTo(L * 0.50, 12);
   ctx.quadraticCurveTo(L * 0.38, 30, L * 0.24, 28);
   ctx.stroke();
-  glow(ctx, L * 0.37, -18, 24, 'rgba(255,209,102,.95)');
+  glow(ctx, L * 0.37, -18, 32, 'rgba(255,209,102,.95)');
   ctx.fillStyle = '#ffe9a8';
-  ctx.beginPath(); ctx.arc(L * 0.37, -18, 6.4, 0, 6.29); ctx.fill();
+  ctx.beginPath(); ctx.arc(L * 0.37, -18, 8, 0, 6.29); ctx.fill();
   ctx.fillStyle = '#241a38';
   ctx.beginPath(); ctx.arc(L * 0.37 + 2.2, -18, 3, 0, 6.29); ctx.fill();
   // lanterns strung along the belly — the coast lights its whale
@@ -177,11 +270,13 @@ export function drawLanternWhale(ctx, state, cam) {
     ctx.strokeStyle = 'rgba(20,14,36,.7)'; ctx.lineWidth = 1.8;
     ctx.beginPath(); ctx.moveTo(lx, ly - 14); ctx.lineTo(lx, ly - 5); ctx.stroke();
     const c = ['#ffd166', '#ff8fab', '#7fe7dc'][i % 3];
-    glow(ctx, lx, ly + 3, 27, 'rgba(255,196,96,.95)');
+    glow(ctx, lx, ly + 3, 36, 'rgba(255,196,96,.95)');
     ctx.fillStyle = c;
-    ctx.beginPath(); ctx.ellipse(lx, ly + 3, 9.5, 12, 0, 0, 6.29); ctx.fill();
-    ctx.strokeStyle = 'rgba(90,40,20,.65)'; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.ellipse(lx, ly + 3, 4.6, 12, 0, 0, 6.29); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(lx, ly + 3, 11.5, 14.5, 0, 0, 6.29); ctx.fill();
+    ctx.strokeStyle = 'rgba(90,40,20,.65)'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.ellipse(lx, ly + 3, 5.6, 14.5, 0, 0, 6.29); ctx.stroke();
+    ctx.fillStyle = '#fffbe8';
+    ctx.beginPath(); ctx.arc(lx, ly + 6, 3.6, 0, 6.29); ctx.fill();
   }
   // spout: a mist plume with sparkles from the blowhole
   for (let i = 0; i < 6; i++) {

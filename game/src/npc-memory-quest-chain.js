@@ -247,3 +247,53 @@ export function questProgressText(state) {
   const have = Math.min(state.questProgress, q.target);
   return `${q.title}  ${have}/${q.target}`;
 }
+
+// --- C5 systems depth: coast reputation / factions + landmark discovery ---
+// Reputation is not a separate grind: it is the sum of what named people
+// already remember, grouped into the three home factions of the coast.
+export const FACTIONS = [
+  { id: 'harbor', name: 'Harbor', icon: '⚓', npcIds: ['mira', 'bram', 'wren'] },
+  { id: 'pinegate', name: 'Pinegate', icon: '🌲', npcIds: ['sora'] },
+  { id: 'dunes', name: 'Dunes', icon: '💧', npcIds: ['kael'] },
+];
+
+export function reputationTier(total) {
+  if (total >= 11) return 'Coast Family';
+  if (total >= 8) return 'Trusted';
+  if (total >= 5) return 'Warm';
+  if (total >= 2) return 'Known';
+  return 'Stranger';
+}
+
+export function reputationInfo(npcs) {
+  const byId = Object.fromEntries((npcs || []).map((n) => [n.id, n]));
+  const factions = FACTIONS.map((f) => ({
+    ...f,
+    score: f.npcIds.reduce((sum, id) => sum + (byId[id] ? relationshipScore(byId[id]) : 0), 0),
+  }));
+  const total = factions.reduce((sum, f) => sum + f.score, 0);
+  return {
+    total,
+    tier: reputationTier(total),
+    factions,
+    // progress toward the next reputation tier (11 = Coast Family, capped)
+    frac: Math.max(0, Math.min(1, total / 11)),
+    text: `⚑ ${reputationTier(total)} · ${total} pts`,
+    factionText: factions.map((f) => `${f.icon} ${f.name} ${f.score}`).join(' · '),
+  };
+}
+
+// Discovery pays flat XP per landmark, so exploring off the lantern road
+// is worth it even between quests.
+export const DISCOVERY_XP = 25;
+
+export function discoveryInfo(discoveredIds = [], total = 8) {
+  const count = Math.min(total, new Set(discoveredIds || []).size);
+  return {
+    count,
+    total,
+    xpEarned: count * DISCOVERY_XP,
+    pct: total ? Math.round(count / total * 100) : 0,
+    text: `✦ DISCOVERED ${count}/${total} landmarks`,
+  };
+}

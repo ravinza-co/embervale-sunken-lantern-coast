@@ -8,7 +8,7 @@ import {
 import { NPCS, QUESTS, RECIPES, canCraft, craftItem, heartsText, npcMood, recordNpcMemory, shortName, spreadGossip, tradePrice } from './npc-memory-quest-chain.js';
 import { applySave, createPlayer, damagePlayer, gainXp, healPlayer, movePlayer, serializeSave, useTonic } from './player-health-stamina-mount.js';
 import {
-  drawCharacter, drawDayWeather, drawEmberStag, drawEnemy, drawGround,
+  drawCharacter, drawCompanionCat, drawDayWeather, drawEmberStag, drawEnemy, drawGround,
   drawScenery, drawSkiff, labelPill, roundRect,
 } from './render-painted-world.js';
 import { drawHud } from './hud-minimap-quest-inventory.js';
@@ -370,14 +370,16 @@ function render() {
   if (!p.mounted) actors.push({ y: state.stag.y, draw: () => {
     drawEmberStag(ctx, state.stag.x - cam.x, state.stag.y - cam.y, 1, state.time * 2, false, false);
     if (distance(p, state.stag) < 560) {
-      labelPill(ctx, state.stag.x - cam.x, state.stag.y - cam.y - 158, '🦌 Ember Stag · R ride', '#ffb703');
+      labelPill(ctx, state.stag.x - cam.x, state.stag.y - cam.y - 212, '🦌 Ember Stag · R ride', '#ffb703');
     }
   } });
   for (const npc of state.npcs) {
     actors.push({ y: npc.y, draw: () => {
       drawCharacter(ctx, npc.x - cam.x, npc.y - cam.y, {
         color: npc.color, hat: npc.hat, facing: p.x >= npc.x ? 1 : -1,
-        walkPhase: state.time * 2 + npc.x, moving: false, scale: state.nearNpc === npc ? 1.48 : 1.34,
+        walkPhase: state.time * 2 + npc.x, moving: false,
+        scale: npc.id === 'mira' ? 1.92 : state.nearNpc === npc ? 1.66 : 1.5,
+        kind: npc.id === 'mira' ? 'mira' : 'npc', lantern: npc.id === 'mira',
       });
       // Vista rule (variant A): in staged scenes only the person in
       // conversation — or one who truly remembers you — carries a name
@@ -392,9 +394,9 @@ function render() {
         const label = state.nearNpc === npc
           ? `${shortName(npc)} · ${npc.mood} ${heartsText(npc)}`
           : `${shortName(npc)} · ${npc.mood}${npc.memory.length ? ' ' + heartsText(npc) : ''}`;
-        labelPill(ctx, npc.x - cam.x, npc.y - cam.y - (state.nearNpc === npc ? 116 : 148), label, npc.mood.includes('Trusted') ? '#8ff0b3' : '#fff');
+        labelPill(ctx, npc.x - cam.x, npc.y - cam.y - (npc.id === 'mira' ? 190 : state.nearNpc === npc ? 172 : 158), label, npc.mood.includes('Trusted') ? '#8ff0b3' : '#fff');
         if (state.speechNpc === npc && state.speechLines) {
-          drawSpeechBubble(ctx, npc.x - cam.x + 36, npc.y - cam.y - 168, state.speechLines);
+          drawSpeechBubble(ctx, npc.x - cam.x + 44, npc.y - cam.y - 222, state.speechLines);
         }
       }
     } });
@@ -403,18 +405,19 @@ function render() {
   actors.push({ y: p.y + 2, draw: () => {
     if (p.mounted) {
       drawEmberStag(ctx, p.x - cam.x, p.y - cam.y, p.facing, p.walkPhase, p.moving || Boolean(state.staged), true);
-      labelPill(ctx, p.x - cam.x, p.y - cam.y - 238, 'YOU · Lantern-Bearer Lv ' + p.level + ' · riding Ember Stag', '#ffe45e');
+      labelPill(ctx, p.x - cam.x, p.y - cam.y - 264, 'YOU · Lantern-Bearer Lv ' + p.level + ' · riding Ember Stag', '#ffe45e');
     } else if (p.sailing) {
       drawCharacter(ctx, p.x - cam.x, p.y - cam.y - 34, {
-        color: '#2e8fb8', hat: '#173f5f', facing: p.facing, walkPhase: p.walkPhase, moving: false, scale: 1.3, lantern: true, sword: true,
+        color: '#2e8fb8', hat: '#173f5f', facing: p.facing, walkPhase: p.walkPhase, moving: false, scale: 1.55, lantern: true, sword: false, kind: 'player',
       });
-      labelPill(ctx, p.x - cam.x, p.y - cam.y - 178, 'YOU · sailing Mira’s skiff', '#9be7ff');
+      labelPill(ctx, p.x - cam.x, p.y - cam.y - 216, 'YOU · sailing Mira’s skiff', '#9be7ff');
     } else {
+      drawCompanionCat(ctx, p.x - cam.x - p.facing * 84, p.y - cam.y + 38, p.facing, state.time);
       drawCharacter(ctx, p.x - cam.x, p.y - cam.y, {
         color: '#2e8fb8', hat: '#173f5f', facing: p.facing, walkPhase: p.walkPhase,
-        moving: p.moving, scale: 1.52, lantern: true, sword: true, hurt: p.hurtTimer > 0,
+        moving: p.moving, scale: 1.98, lantern: true, sword: false, kind: 'player', hurt: p.hurtTimer > 0,
       });
-      labelPill(ctx, p.x - cam.x, p.y - cam.y - 140, 'YOU · Lv ' + p.level, '#ffe45e');
+      labelPill(ctx, p.x - cam.x, p.y - cam.y - 196, 'YOU · Lv ' + p.level, '#ffe45e');
       if (p.attackTimer > 0.18) {
         ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 7; ctx.lineCap = 'round';
         ctx.beginPath();

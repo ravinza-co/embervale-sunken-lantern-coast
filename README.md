@@ -123,13 +123,23 @@ your progress autosaves in the browser.
   only — the centre belongs to Mira, you and the stag — and tests prove
   the panels never overlap.
 
+- **v5 hero cast + living sky + systems depth** — Mira, you and the ember
+  stag are hero-size with shaded faces, lantern staff, apron/sash ferrymaster
+  dress, antler lanterns, saddle blanket and companion cat Ember; the lantern
+  whale arcs across the centre sky with orb trail, fireworks, godray beams
+  and water reflections; a compass ribbon with quest/landmark/shrine distance
+  markers, a pulsing quest beacon diamond, reputation by faction
+  (Harbor/Pinegate/Dunes) with discovery count (+25 XP per landmark), a
+  NEW LANDMARK DISCOVERED toast and an elite health bar name every system
+  in frame.
+
 ## Tests
 
 ```sh
 node --test test/embervale.test.mjs
 ```
 
-19 tests: world shape, map systems, deterministic scatter, NPC memory
+20 tests: world shape, map systems, deterministic scatter, NPC memory
 (mood, badge, dialogue, prices, hearts/perks/gossip, deed→consequence
 cards, hero hearts/tier-progress read-out), quest chain + per-step
 rewards, crafting, movement/sprint/mount/wading, health/tonic/XP, save
@@ -137,7 +147,8 @@ round-trip, HUD panel geometry (no overlaps, centre frame free),
 quest-tracker distance/bearing/reward, rarity table + craft line,
 mount/skiff gauge + day-night/weather effects, v4 gauge tiers / rarity
 pips / reward pill / ride pills, and every staged screenshot heroing
-NPC memory with speech and a live board.
+NPC memory with speech and a live board, plus v5 compass ribbon /
+quest beacon / reputation factions / discovery XP / elite bar.
 
 ## Entry
 
