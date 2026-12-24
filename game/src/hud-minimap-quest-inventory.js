@@ -59,7 +59,19 @@ export const HUD_RECTS = {
 const INK = 'rgba(8,14,24,.88)';
 const GOLD = '#ffd166';
 
-function panel(ctx, r, alpha = 0.84, radius = 14) { // v6: lighter glass, world shows through
+// v7 BOLD: columns slimmed by transform so the world/whale own the centre.
+// Dialogue renders at 86% (ends x~353), right column at 93% (starts x~1022);
+// every label stays, text still >=10px effective. Exported for tests.
+export const HUD_SCALE = { dialogue: 0.86, right: 0.93 };
+function scaled(ctx, anchorX, anchorY, scale, draw) {
+  ctx.save();
+  ctx.translate(anchorX, anchorY); ctx.scale(scale, scale);
+  ctx.translate(-anchorX, -anchorY);
+  draw();
+  ctx.restore();
+}
+
+function panel(ctx, r, alpha = 0.78, radius = 14) { // v7: lighter glass, world shows through
   ctx.fillStyle = `rgba(8,14,24,${alpha})`;
   roundRect(ctx, r.x, r.y, r.w, r.h, radius); ctx.fill();
   ctx.strokeStyle = 'rgba(255,209,102,.55)'; ctx.lineWidth = 1.6; ctx.stroke();
@@ -128,13 +140,15 @@ export function drawHud(ctx, state) {
   drawInventoryHotbar(ctx, state);
   if (state.showMap) return; // big map carries quest log + memory + legend
   drawMinimap(ctx, state);
-  drawQuestTracker(ctx, state);
-  if (state.showMemoryBoard) drawMemoryBoard(ctx, state);
-  else if (state.showQuests) drawQuestLog(ctx, state);
-  drawVehicleGauge(ctx, state); // stag + skiff travel is always labelled
-  drawReputationPanel(ctx, state); // reputation/factions + discovery (+ memory label)
+  const right = (rect, draw) => scaled(ctx, 1264, rect.y, HUD_SCALE.right, draw);
+  right(HUD_RECTS.questTracker, () => drawQuestTracker(ctx, state));
+  if (state.showMemoryBoard) right(HUD_RECTS.memoryBoard, () => drawMemoryBoard(ctx, state));
+  else if (state.showQuests) right(HUD_RECTS.questLog, () => drawQuestLog(ctx, state));
+  right(HUD_RECTS.mountGauge, () => drawVehicleGauge(ctx, state)); // stag + skiff labelled
+  right(HUD_RECTS.reputation, () => drawReputationPanel(ctx, state)); // factions + discovery
   drawBottomBanner(ctx, state); // elite health bar, else discovery toast
-  if (state.nearNpc) drawNpcDialogue(ctx, state, state.nearNpc); // hero panel; trade inside
+  if (state.nearNpc) scaled(ctx, 16, 64, HUD_SCALE.dialogue,
+    () => drawNpcDialogue(ctx, state, state.nearNpc)); // hero panel; trade inside
   else if (!state.showTrade) drawControlsHint(ctx, state);
 }
 

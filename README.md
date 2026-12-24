@@ -140,6 +140,12 @@ your progress autosaves in the browser.
   Mira and the player are larger, HUD glass is lighter so the world shows
   through, fireworks and the orb trail sit inside the sky gap.
 
+- **v7 bold composition** — HUD columns slimmed (dialogue 86%, right
+  column 93%, lighter glass) so the centre window widens and the lantern
+  whale grows to own the frame whole, under new teal/violet/pink aurora
+  ribbons with curtain rays at dusk and night. Mira, the player and the
+  ember stag are hero-size again; every system label stays in frame.
+
 ## Tests
 
 ```sh
@@ -156,7 +162,8 @@ mount/skiff gauge + day-night/weather effects, v4 gauge tiers / rarity
 pips / reward pill / ride pills, and every staged screenshot heroing
 NPC memory with speech and a live board, plus v5 compass ribbon /
 quest beacon / reputation factions / discovery XP / elite bar, plus
-v6 whale layout fitting the centre window.
+v7 bold whale layout in the widened centre window, aurora strength by
+day phase, and slimmed HUD column geometry.
 
 ## Entry
 

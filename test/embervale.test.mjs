@@ -15,13 +15,13 @@ import {
 } from '../game/src/npc-memory-quest-chain.js';
 import { applyStagedShot } from '../game/src/staged-screenshot-scenes.js';
 import { dayPhase, weatherFor } from '../game/src/sound-daycycle-weather.js';
-import { whaleLayout } from '../game/src/spectacle-bunting-palms-godrays.js';
+import { auroraLayout, whaleLayout } from '../game/src/spectacle-bunting-palms-godrays.js';
 import {
   applySave, createPlayer, damagePlayer, gainXp, healPlayer, movePlayer,
   serializeSave, useTonic,
 } from '../game/src/player-health-stamina-mount.js';
 import {
-  HOTBAR, HUD_RECTS, RARITY_TIER, compassMarkersInfo, craftLineInfo, eliteBarInfo,
+  HOTBAR, HUD_RECTS, HUD_SCALE, RARITY_TIER, compassMarkersInfo, craftLineInfo, eliteBarInfo,
   questBeaconInfo, questChainInfo, questTrackerInfo, rewardPillText,
   vehicleGaugeInfo, vitalBarInfo,
 } from '../game/src/hud-minimap-quest-inventory.js';
@@ -424,14 +424,21 @@ test('C5 systems: compass ribbon, quest beacon, reputation, discovery, elite', (
   assert.equal(discoveryInfo(map.discoveredLandmarks, 8).count, 5);
 });
 
-test('v6 whale fits whole inside the free centre window', () => {
+test('v7 bold whale owns widened centre, aurora at dusk, slim HUD', () => {
+  // slimmed columns: dialogue ends ~353, right column starts ~1022
+  const dialogueRight = 16 + HUD_RECTS.dialogue.w * HUD_SCALE.dialogue;
+  const rightLeft = 1264 - HUD_RECTS.questTracker.w * HUD_SCALE.right;
+  assert.ok(dialogueRight < 360, `dialogue slimmed: ${dialogueRight}`);
+  assert.ok(rightLeft > 1015, `right column slimmed: ${rightLeft}`);
   for (const camX of [0, 150, 900, 2000, 2800]) {
     for (const time of [0, 3, 9]) {
       const w = whaleLayout({ time }, { x: camX });
-      assert.ok(w.left >= 420, `tail clear of dialogue panel: ${w.left}`);
-      assert.ok(w.right <= 990, `nose clear of right column: ${w.right}`);
-      assert.ok(w.top >= 82, `back below toast: ${w.top}`);
-      assert.ok(w.L >= 340 && w.L <= 430, 'hero size, not a blimp');
+      assert.ok(w.left >= dialogueRight, `tail clear of dialogue: ${w.left}`);
+      assert.ok(w.right <= rightLeft, `nose clear of right column: ${w.right}`);
+      assert.ok(w.top >= 96, `back clear of compass: ${w.top}`);
+      assert.ok(w.L >= 470, 'bold hero size');
     }
   }
+  assert.ok(auroraLayout({ dayTime: 0.76 }).strength > 0.8, 'aurora strong at dusk');
+  assert.equal(auroraLayout({ dayTime: 0.42 }).strength, 0, 'no aurora midday');
 });

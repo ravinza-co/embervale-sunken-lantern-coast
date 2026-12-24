@@ -416,7 +416,7 @@ function drawLandmarkSigns(ctx, state, cam) {
       // staged vista: only hero landmarks keep a sign, tucked below the
       // landmark itself and never under the HUD — the big map names the rest
       if (!['lighthouse', 'oasis', 'crown'].includes(l.id)) continue;
-      if (y < 150 || (x > 1010 && y < 200)) continue;
+      if (y < 150 || (x > 1010 && y < 200) || x < 370) continue; // v7 clear of slim dialogue
       const lx = l.id === 'oasis' ? x + 86 : x; // clear of the oasis shrine
       if (stagedLabelClear(state, cam, lx, y + 52)) labelPill(ctx, lx, y + 52, l.name, '#ffe9a8');
       continue;
@@ -857,7 +857,7 @@ function shade(hex, amt) {
   return `rgb(${r},${g},${b})`;
 }
 
-export function drawEmberStag(ctx, x, y, facing, phase, moving, rider, scale = 1.42) {
+export function drawEmberStag(ctx, x, y, facing, phase, moving, rider, scale = 1.62) { // v7 bigger stag
   const bob = moving ? Math.abs(Math.sin(phase)) * 7 : Math.sin(phase * 0.35) * 2;
   ctx.save(); ctx.translate(x, y - bob); ctx.scale(facing * scale, scale);
   ellipse(ctx, 0, 54 + bob, 74, 13, 'rgba(0,0,0,.36)');

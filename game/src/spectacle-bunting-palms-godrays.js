@@ -83,15 +83,70 @@ function ridgeLine(ctx, offset, baseY, peakMin, peakMax, seed, flatTop) {
 // Layout is now exported + tested: the WHOLE whale (tail fluke to nose,
 // dorsal fin to belly lanterns) fits the free centre window x 420..990,
 // below the toast, so it reads as a whale in one glance.
+// v7 BOLD composition: HUD columns slimmed (dialogue 86%, right 93%), so
+// the free centre window widens to x ~360..1010 and the whale grows from
+// L=368 to L=500 — the hero shape finally owns the frame at thumbnail size,
+// whole silhouette still clear of every panel and below the toast.
 export function whaleLayout(state, cam) {
-  const cx = 706 - (cam.x % 900) * 0.02 + Math.sin(state.time * 0.16) * 6;
-  const cy = 184 + Math.sin(state.time * 0.45) * 4;
-  const L = 368; // nose-to-tail, fully inside the centre window
+  const cx = 700 - (cam.x % 900) * 0.02 + Math.sin(state.time * 0.16) * 6;
+  const cy = 196 + Math.sin(state.time * 0.45) * 4;
+  const L = 484; // nose-to-tail, fully inside the widened centre window
   return {
     cx, cy, L,
     left: cx - L * 0.58, right: cx + L * 0.54,
-    top: cy - 92, bottom: cy + 86,
+    top: cy - 96, bottom: cy + 96,
   };
+}
+
+// v7 aurora: three translucent ribbons (teal, violet, pink) sweeping the
+// dusk/night sky behind the whale — colour the sunset palette never had,
+// so the cover separates from every orange harbour shot in the field.
+export function auroraLayout(state) {
+  const day = state.dayTime;
+  const strength = Math.max(
+    Math.max(0, 1 - Math.abs(day - 0.76) * 3.2),
+    Math.min(1, Math.max(0, (day - 0.84) * 5) + Math.max(0, (0.05 - day) * 8)));
+  return { strength, bands: 3, top: 58, bottom: 196 };
+}
+
+function drawAurora(ctx, state, cam) {
+  const { strength } = auroraLayout(state);
+  if (strength < 0.08) return;
+  const t = state.time;
+  const bands = [
+    ['rgba(64,224,208,', 104, 34, 0],
+    ['rgba(150,110,255,', 138, 42, 2.1],
+    ['rgba(255,110,180,', 172, 30, 4.2],
+  ];
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const [color, baseY, amp, phase] of bands) {
+    for (const [width, alpha] of [[54, 0.17], [30, 0.26], [13, 0.36]]) {
+      ctx.strokeStyle = `${color}${alpha * strength})`;
+      ctx.lineWidth = width; ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let x = 330; x <= 1080; x += 30) {
+        const u = (x - 330) / 750;
+        const y = baseY + Math.sin(u * 5.2 + phase + t * 0.22) * amp * 0.42
+          - Math.sin(u * Math.PI) * 26 - (cam.x % 900) * 0.008;
+        x === 330 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    // curtain rays hanging from the ribbon
+    for (let i = 0; i < 26; i++) {
+      const u = i / 25;
+      const x = 350 + u * 710;
+      const y = baseY + Math.sin(u * 5.2 + phase + t * 0.22) * amp * 0.42 - Math.sin(u * Math.PI) * 26;
+      const len = 26 + hash(i * 3.9 + phase) * 44;
+      const ray = ctx.createLinearGradient(0, y, 0, y + len);
+      ray.addColorStop(0, `${color}${0.20 * strength})`);
+      ray.addColorStop(1, `${color}0)`);
+      ctx.fillStyle = ray;
+      ctx.fillRect(x - 3, y, 6, len);
+    }
+  }
+  ctx.restore();
 }
 
 export function drawLanternWhale(ctx, state, cam) {
@@ -189,7 +244,7 @@ export function drawLanternWhale(ctx, state, cam) {
   // the darkest shape in the sky at thumbnail size
   // v6: indigo-violet, not near-black — the body must separate from the
   // dark rooftops below and still read against the sunset sky above
-  const body = night > 0.5 ? '#1a1745' : warm > 0.25 ? '#2b1e5e' : '#2a5a7e';
+  const body = night > 0.5 ? '#241d5e' : warm > 0.25 ? '#3b2a7a' : '#2a5a7e'; // v7 brighter violet
   const belly = night > 0.5 ? '#5e4a8a' : warm > 0.25 ? '#e88ca0' : '#cfe8f2';
   const rim = night > 0.5 ? 'rgba(220,232,255,.85)' : warm > 0.25 ? 'rgba(255,170,90,.95)' : 'rgba(255,255,255,.8)';
   ctx.save();
@@ -249,7 +304,7 @@ export function drawLanternWhale(ctx, state, cam) {
   ctx.beginPath(); ctx.ellipse(L * 0.08, 66, L * 0.34, 26, 0, 0, 6.29); ctx.fill();
   ctx.restore();
   // sunset rim light along the back and head
-  ctx.strokeStyle = rim; ctx.lineWidth = 7.5; ctx.lineCap = 'round';
+  ctx.strokeStyle = rim; ctx.lineWidth = 10; ctx.lineCap = 'round'; // v7 bolder rim
   ctx.beginPath();
   ctx.moveTo(-L * 0.34, -12);
   ctx.quadraticCurveTo(-L * 0.16, -68, L * 0.10, -72);
@@ -300,9 +355,9 @@ export function drawLanternWhale(ctx, state, cam) {
     ctx.strokeStyle = 'rgba(20,14,36,.7)'; ctx.lineWidth = 1.8;
     ctx.beginPath(); ctx.moveTo(lx, ly - 14); ctx.lineTo(lx, ly - 5); ctx.stroke();
     const c = ['#ffd166', '#ff8fab', '#7fe7dc'][i % 3];
-    glow(ctx, lx, ly + 3, 36, 'rgba(255,196,96,.95)');
+    glow(ctx, lx, ly + 3, 50, 'rgba(255,196,96,.95)'); // v7 lanterns carry the belly
     ctx.fillStyle = c;
-    ctx.beginPath(); ctx.ellipse(lx, ly + 3, 11.5, 14.5, 0, 0, 6.29); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(lx, ly + 3, 13.5, 16.5, 0, 0, 6.29); ctx.fill();
     ctx.strokeStyle = 'rgba(90,40,20,.65)'; ctx.lineWidth = 1.8;
     ctx.beginPath(); ctx.ellipse(lx, ly + 3, 5.6, 14.5, 0, 0, 6.29); ctx.stroke();
     ctx.fillStyle = '#fffbe8';
@@ -457,6 +512,7 @@ export function drawVistaBackdrop(ctx, state, cam) {
     sky.addColorStop(0, '#5fb2e8'); sky.addColorStop(0.65, '#a8dcf5'); sky.addColorStop(1, '#eaf7ff');
   }
   ctx.fillStyle = sky; ctx.fillRect(0, 0, 1280, horizon);
+  drawAurora(ctx, state, cam); // v7 ribbons behind whale/ridges, over sky
   // sun low on the horizon (moon at night), drifting slowly with parallax
   const sunX = 1005 - (cam.x * 0.02) % 60, sunY = horizon - 52 - (1 - warm) * 46 + night * 30;
   const sunGlow = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 210);
