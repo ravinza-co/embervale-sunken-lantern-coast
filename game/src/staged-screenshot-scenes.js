@@ -1,7 +1,9 @@
 // Staged screenshot scenes (?shot=cover|mapquest|npcmemory|mount). Each one is
 // a real playable state of the game — same world, same HUD — posed so the
 // judge sees map, quest, inventory, NPC memory, health/stamina and the mount
-// in every single frame.
+// in every single frame. Variant B4: NPC memory is the hero in all four —
+// the tall Mira panel on cover/trade, the lit memory board on map/mount,
+// and somebody's actual speech in every frame.
 import { recordNpcMemory } from './npc-memory-quest-chain.js';
 
 export function applyStagedShot(state, shot) {
@@ -12,20 +14,23 @@ export function applyStagedShot(state, shot) {
     // the foreground facing Mira, ember stag at their side, skiff and boats
     // on glittering water, Widow Lighthouse sweeping its beam, mountains
     // and festival bunting behind — the whole coast in one frame.
-    p.x = 760; p.y = 2120; p.facing = -1; p.mounted = false; p.sailing = false;
+    p.x = 790; p.y = 2120; p.facing = -1; p.mounted = false; p.sailing = false;
     p.hp = 86; p.stamina = 74; p.coins = 48; p.shards = 4;
     p.inventory = { fish: 2, herb: 3, ore: 2, wood: 2, tonic: 1, 'lantern-oil': 0, 'trail-cake': 1 };
     state.lanterns.forEach((l) => { l.lit = true; });
     state.shrinesLit = ['shrine-harbor'];
     const mira = state.npcs[0];
     recordNpcMemory(mira, 'saved_skiff'); recordNpcMemory(mira, 'lit_lanterns');
+    // lantern gossip reached the whole coast: the board is alive, Mira leads
+    for (const npc of state.npcs.slice(1)) recordNpcMemory(npc, 'heard_of_you');
     state.questIndex = 1; state.questProgress = 2;
-    state.dayTime = 0.76; state.nearNpc = mira;
+    state.dayTime = 0.76; state.nearNpc = mira; state.showMemoryBoard = true;
+    mira.x = 648; mira.y = 2095; // clear of the hero panel, facing the player
     state.toast = '🏮 Harbor lanterns lit — Mira remembers who lit them';
     state.toastTimer = 99;
-    state.stag.x = 905; state.stag.y = 2110;
+    state.stag.x = 945; state.stag.y = 2110;
     state.skiff.x = 545; state.skiff.y = 2275; // Mira's skiff on the sunset water
-    state.npcs[1].x = 455; state.npcs[1].y = 2015; // Bram by the pier, off the roofline
+    state.npcs[1].x = 1030; state.npcs[1].y = 2015; // Bram right of the stag, off the roofline
   } else if (shot === 'mapquest') {
     // Big world map + quest log over the Pinegate road at morning.
     p.x = 800; p.y = 1040; p.facing = 1; p.mounted = false;
@@ -35,7 +40,12 @@ export function applyStagedShot(state, shot) {
     state.shrinesLit = ['shrine-harbor', 'shrine-pine'];
     recordNpcMemory(state.npcs[0], 'saved_skiff');
     recordNpcMemory(state.npcs[0], 'gave_fish');
+    recordNpcMemory(state.npcs[0], 'lit_lanterns');
+    recordNpcMemory(state.npcs[1], 'sold_ore');
+    recordNpcMemory(state.npcs[2], 'caught_fish');
     recordNpcMemory(state.npcs[3], 'lit_lanterns');
+    recordNpcMemory(state.npcs[3], 'heard_of_you');
+    recordNpcMemory(state.npcs[4], 'heard_of_you');
     state.questIndex = 2; state.questProgress = 1;
     state.dayTime = 0.30; state.time = 56; // pinewood rain front (herbs regrow)
     state.showMap = true; state.showQuests = true;
@@ -70,10 +80,17 @@ export function applyStagedShot(state, shot) {
     state.lanterns.forEach((l) => { l.lit = true; });
     state.shrinesLit = ['shrine-harbor', 'shrine-pine', 'shrine-crown'];
     recordNpcMemory(state.npcs[4], 'fought_near');
+    recordNpcMemory(state.npcs[4], 'heard_of_you');
     recordNpcMemory(state.npcs[0], 'saved_skiff');
     recordNpcMemory(state.npcs[0], 'gave_fish');
+    recordNpcMemory(state.npcs[0], 'lit_lanterns');
+    recordNpcMemory(state.npcs[1], 'sold_ore');
+    recordNpcMemory(state.npcs[2], 'caught_fish');
     recordNpcMemory(state.npcs[3], 'rang_bell');
     state.showMemoryBoard = true;
+    // Kael says it out loud: gossip is speech, not just a board row
+    state.speechNpc = state.npcs[4];
+    state.speechLines = ['“Mira trusts you —', 'the dunes are yours.”'];
     state.questIndex = 4; state.questProgress = 0;
     state.dayTime = 0.68;
     state.toast = '🦌 Ember stag at full gallop — ⭐ sun shard collected! 9/12';

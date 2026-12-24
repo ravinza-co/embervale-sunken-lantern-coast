@@ -1,6 +1,10 @@
-// Merged v2 HUD: variant A's sunset vista world, this slim HUD (variant
-// C), and variant B's deed→consequence cards as one compact strip inside
-// the dialogue panel — readable at thumbnail size, world stays the hero.
+// v4 merged HUD: variant B4 NPC-memory hero panel + variant C4 systems
+// sharpening (gauge value pills + quarter ticks, quest reward pill,
+// rarity pips/stripes, craft have/need, ride pills). NPC memory is the hero. Talking to a named person opens
+// a tall left-hand memory panel — big mood pill, big hearts with progress
+// to the next tier, their actual speech, and deed→consequence cards at
+// reading size — while map / quest / inventory / health / stamina keep
+// their labelled edge panels and the cast owns the centre frame.
 // Professional game HUD (variant C redesign): one slim top bar carries
 // health / stamina / level / day-night + weather / coin / shards, a round
 // terrain minimap with compass sits top-right over a quest tracker
@@ -16,28 +20,30 @@ import {
   routeDistanceMetres, totalRouteMetres,
 } from './world-map-biomes-landmarks.js';
 import {
-  ITEM_RARITY, QUESTS, RECIPES, canCraft, craftNeedsText, deedCard, dialogueFor,
-  gossipLine, heartsText, memoryBadge, priceReason, relationshipScore,
-  tradePrice, unlockedPerks,
+  DEED_WEIGHTS, ITEM_RARITY, QUESTS, RECIPES, canCraft, craftNeedsText, deedCard,
+  dialogueFor, gossipLine, heartsText, memoryBadge, priceReason, relationshipProgress,
+  relationshipScore, shortName, tradePrice, unlockedPerks,
 } from './npc-memory-quest-chain.js';
 import { roundRect } from './render-painted-world.js';
 
-// Fixed panel geometry (1280x720). Centre band x 300..980, y 110..460 is
-// deliberately panel-free in world shots.
+// Fixed panel geometry (1280x720). The NPC-memory hero panel owns the
+// left column, map/quest/board the right column, inventory the bottom
+// centre — the centre band x 420..990, y 100..620 stays panel-free so
+// Mira, the player and the stag are never covered. Trade prices live
+// inside the hero panel (memory sets the price), not in a rival panel.
 export const HUD_RECTS = {
   topBar: { x: 0, y: 0, w: 1280, h: 48 },
-  toast: { x: 340, y: 56, w: 600, h: 34 },
+  toast: { x: 420, y: 56, w: 560, h: 34 },
   minimap: { x: 1072, y: 58, w: 184, h: 184 },
-  mapLabel: { x: 1072, y: 246, w: 184, h: 22 },
-  questTracker: { x: 1004, y: 276, w: 260, h: 108 },
-  memoryBoard: { x: 1004, y: 392, w: 260, h: 176 },
-  questLog: { x: 1004, y: 392, w: 260, h: 176 },
-  trade: { x: 16, y: 64, w: 268, h: 262 },
-  dialogue: { x: 16, y: 432, w: 566, h: 196 },
+  mapLabel: { x: 1072, y: 246, w: 184, h: 24 },
+  questTracker: { x: 1004, y: 274, w: 260, h: 104 },
+  memoryBoard: { x: 1004, y: 382, w: 260, h: 186 },
+  questLog: { x: 1004, y: 382, w: 260, h: 186 },
+  dialogue: { x: 16, y: 64, w: 392, h: 560 },
   controls: { x: 16, y: 664, w: 356, h: 44 },
-  hotbar: { x: 404, y: 628, w: 472, h: 80 },
-  mountGauge: { x: 1004, y: 576, w: 260, h: 50 },
-  memoryChip: { x: 1004, y: 630, w: 260, h: 40 },
+  hotbar: { x: 412, y: 628, w: 512, h: 80 },
+  mountGauge: { x: 1004, y: 572, w: 260, h: 58 },
+  memoryChip: { x: 1004, y: 634, w: 260, h: 40 },
   bigMap: { x: 20, y: 100, w: 1240, h: 522 },
 };
 
@@ -57,7 +63,19 @@ function text(ctx, str, x, y, font, color, align = 'left') {
   ctx.fillText(str, x, y);
 }
 
-// Sleek labelled bar: name inside left, value inside right, glossy fill.
+// Gauge state, exported for tests: fraction, quarter segments and a
+// critical/low/ok tier so a draining bar changes read, not just length.
+export function vitalBarInfo(value, max) {
+  const frac = Math.max(0, Math.min(1, max > 0 ? value / max : 0));
+  return {
+    frac, pct: Math.round(frac * 100),
+    segments: Math.round(frac * 4),
+    tier: frac <= 0.25 ? 'critical' : frac <= 0.5 ? 'low' : 'ok',
+  };
+}
+
+// Sleek labelled bar: name inside left, quarter ticks, and the value in
+// its own dark pill at the right so digits never fight the fill colour.
 function sleekBar(ctx, x, y, w, h, label, value, max, c0, c1) {
   ctx.fillStyle = 'rgba(255,255,255,.14)';
   roundRect(ctx, x, y, w, h, h / 2); ctx.fill();
@@ -70,15 +88,26 @@ function sleekBar(ctx, x, y, w, h, label, value, max, c0, c1) {
     ctx.fillStyle = 'rgba(255,255,255,.35)';
     roundRect(ctx, x + 4, y + 2.5, Math.max(6, (w - 8) * frac), (h - 3) / 2.6, 4); ctx.fill();
   }
+  // quarter ticks: read 25/50/75% at a glance
+  ctx.strokeStyle = 'rgba(8,14,24,.55)'; ctx.lineWidth = 1.6;
+  for (const q of [0.25, 0.5, 0.75]) {
+    ctx.beginPath(); ctx.moveTo(x + w * q, y + 2); ctx.lineTo(x + w * q, y + h - 2); ctx.stroke();
+  }
   ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 1;
   roundRect(ctx, x, y, w, h, h / 2); ctx.stroke();
-  ctx.font = '900 10.5px system-ui'; ctx.textAlign = 'left';
-  ctx.strokeStyle = 'rgba(5,10,18,.75)'; ctx.lineWidth = 2.6; ctx.lineJoin = 'round';
-  ctx.strokeText(label, x + 8, y + h / 2 + 3.5);
-  ctx.fillStyle = '#fff'; ctx.fillText(label, x + 8, y + h / 2 + 3.5);
-  ctx.textAlign = 'right'; ctx.font = '900 11px system-ui';
-  ctx.strokeText(`${Math.round(value)}/${max}`, x + w - 8, y + h / 2 + 4);
-  ctx.fillText(`${Math.round(value)}/${max}`, x + w - 8, y + h / 2 + 4);
+  const info = vitalBarInfo(value, max);
+  ctx.font = '900 11px system-ui'; ctx.textAlign = 'left';
+  ctx.strokeStyle = 'rgba(5,10,18,.8)'; ctx.lineWidth = 2.2; ctx.lineJoin = 'round';
+  ctx.strokeText(label, x + 9, y + h / 2 + 4);
+  ctx.fillStyle = '#fff'; ctx.fillText(label, x + 9, y + h / 2 + 4);
+  // value pill (red when critical) — digits sit on ink, never on the fill
+  const val = `${Math.round(value)}/${max}`;
+  ctx.font = '900 11.5px system-ui';
+  const vw = ctx.measureText(val).width + 14;
+  ctx.fillStyle = info.tier === 'critical' ? 'rgba(157,44,44,.95)' : 'rgba(8,14,24,.82)';
+  roundRect(ctx, x + w - vw - 3, y + 2, vw, h - 4, (h - 4) / 2); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+  ctx.fillText(val, x + w - vw / 2 - 3, y + h / 2 + 4);
 }
 
 export function drawHud(ctx, state) {
@@ -93,8 +122,7 @@ export function drawHud(ctx, state) {
   else if (state.showQuests) drawQuestLog(ctx, state);
   else drawMemoryChip(ctx, state);
   drawVehicleGauge(ctx, state); // stag + skiff travel is always labelled
-  if (state.showTrade && state.nearNpc) drawTradePanel(ctx, state, state.nearNpc);
-  if (state.nearNpc) drawNpcDialogue(ctx, state, state.nearNpc);
+  if (state.nearNpc) drawNpcDialogue(ctx, state, state.nearNpc); // hero panel; trade inside
   else if (!state.showTrade) drawControlsHint(ctx, state);
 }
 
@@ -105,29 +133,29 @@ function drawTopBar(ctx, state) {
   g.addColorStop(0, 'rgba(10,18,30,.94)'); g.addColorStop(1, 'rgba(10,18,30,.78)');
   ctx.fillStyle = g; ctx.fillRect(0, 0, 1280, 48);
   ctx.fillStyle = 'rgba(255,209,102,.75)'; ctx.fillRect(0, 47, 1280, 1.6);
-  text(ctx, '🏮 EMBERVALE', 16, 31, '900 19px system-ui', GOLD);
+  text(ctx, '🏮 EMBERVALE', 14, 31, '900 17px system-ui', GOLD);
   // level medallion + XP
-  ctx.fillStyle = '#173f5f'; ctx.beginPath(); ctx.arc(196, 24, 17, 0, 6.29); ctx.fill();
+  ctx.fillStyle = '#173f5f'; ctx.beginPath(); ctx.arc(172, 24, 17, 0, 6.29); ctx.fill();
   ctx.strokeStyle = GOLD; ctx.lineWidth = 2; ctx.stroke();
-  text(ctx, `${p.level}`, 196, 30, '900 16px system-ui', '#fff', 'center');
-  text(ctx, 'Lv', 196, 14, '900 8.5px system-ui', '#9be7ff', 'center');
-  text(ctx, `XP ${p.xp}/100`, 218, 20, '900 10px system-ui', '#cdb4ff');
-  ctx.fillStyle = 'rgba(255,255,255,.16)'; roundRect(ctx, 218, 26, 52, 6, 3); ctx.fill();
-  ctx.fillStyle = '#cdb4ff'; roundRect(ctx, 218, 26, 52 * Math.min(1, p.xp / 100), 6, 3); ctx.fill();
+  text(ctx, `${p.level}`, 172, 30, '900 16px system-ui', '#fff', 'center');
+  text(ctx, 'Lv', 172, 14, '900 8.5px system-ui', '#9be7ff', 'center');
+  text(ctx, `XP ${p.xp}/100`, 194, 20, '900 10px system-ui', '#cdb4ff');
+  ctx.fillStyle = 'rgba(255,255,255,.16)'; roundRect(ctx, 194, 26, 46, 6, 3); ctx.fill();
+  ctx.fillStyle = '#cdb4ff'; roundRect(ctx, 194, 26, 46 * Math.min(1, p.xp / 100), 6, 3); ctx.fill();
   // health + stamina, sleek and always labelled
-  sleekBar(ctx, 284, 8, 196, 15, '❤ HEALTH', p.hp, p.maxHp, '#e63946', '#ff8fab');
-  sleekBar(ctx, 284, 27, 168, 13, '⚡ STAMINA', p.stamina, p.maxStamina, '#2a9d5c', '#8ff0b3');
+  sleekBar(ctx, 252, 6, 216, 17, '❤ HEALTH', p.hp, p.maxHp, '#e63946', '#ff8fab');
+  sleekBar(ctx, 252, 26, 216, 16, '⚡ STAMINA', p.stamina, p.maxStamina, '#2a9d5c', '#8ff0b3');
   // place + day/night dial + weather
-  text(ctx, state.currentBiome || 'Lantern Harbor', 496, 21, '900 14px system-ui', '#fff');
-  drawDayDial(ctx, 512, 38, state.dayTime);
+  text(ctx, state.currentBiome || 'Lantern Harbor', 484, 21, '900 14.5px system-ui', '#fff');
+  drawDayDial(ctx, 500, 38, state.dayTime);
   // day-night phase + weather + what it does, shrunk to fit before the purse
   const skyLine = `${state.clockLabel} · ${state.weatherLabel}${state.weatherEffect ? ' · ' + state.weatherEffect : ''}`;
   let skySize = 12;
   ctx.font = `900 ${skySize}px system-ui`;
-  while (ctx.measureText(skyLine).width > 262 && skySize > 9.5) {
+  while (ctx.measureText(skyLine).width > 272 && skySize > 10) {
     skySize -= 0.5; ctx.font = `900 ${skySize}px system-ui`;
   }
-  text(ctx, skyLine, 532, 42, `900 ${skySize}px system-ui`, '#ffe9a8');
+  text(ctx, skyLine, 520, 42, `900 ${skySize}px system-ui`, '#ffe9a8');
   // purse
   text(ctx, `● ${p.coins} coin`, 806, 30, '900 15px system-ui', '#ffe45e');
   text(ctx, `★ ${p.shards}/12 shards`, 896, 30, '900 15px system-ui', '#ffe45e');
@@ -154,11 +182,19 @@ function drawDayDial(ctx, cx, cy, dayTime) {
 }
 
 function drawToast(ctx, state) {
-  ctx.font = '900 15px system-ui';
-  const w = Math.min(760, ctx.measureText(state.toast).width + 44);
-  const r = { x: 640 - w / 2, y: 56, w, h: 34 };
+  // Toast sits in the free centre band: clear of the hero panel on the
+  // left and the minimap on the right, shrinking its type before it
+  // ever touches either.
+  const cx = state.showMap ? 640 : 700, maxW = state.showMap ? 760 : 560;
+  let size = 15;
+  ctx.font = `900 ${size}px system-ui`;
+  while (ctx.measureText(state.toast).width + 44 > maxW && size > 11) {
+    size -= 0.5; ctx.font = `900 ${size}px system-ui`;
+  }
+  const w = Math.min(maxW, ctx.measureText(state.toast).width + 44);
+  const r = { x: cx - w / 2, y: 56, w, h: 34 };
   panel(ctx, r, 0.92, 17);
-  text(ctx, state.toast, 640, 78, '900 15px system-ui', '#ffe45e', 'center');
+  text(ctx, state.toast, cx, 78, `900 ${size}px system-ui`, '#ffe45e', 'center');
 }
 
 // --- Terrain map painting, shared by minimap and big map ---
@@ -376,12 +412,13 @@ export function drawMinimap(ctx, state) {
   for (const [ch, dx, dy, color] of letters) {
     const lx = cx + dx * (rad - 24), ly = cy + dy * (rad - 24);
     ctx.fillStyle = 'rgba(8,14,24,.78)';
-    ctx.beginPath(); ctx.arc(lx, ly, 10, 0, 6.29); ctx.fill();
-    text(ctx, ch, lx, ly + 4.5, '900 12px system-ui', color, 'center');
+    ctx.beginPath(); ctx.arc(lx, ly, 11.5, 0, 6.29); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,209,102,.7)'; ctx.lineWidth = 1.3; ctx.stroke();
+    text(ctx, ch, lx, ly + 5, '900 13.5px system-ui', color, 'center');
   }
   const lr = HUD_RECTS.mapLabel;
   panel(ctx, lr, 0.9, 11);
-  text(ctx, '🗺 MAP · Lantern Coast · M', lr.x + lr.w / 2, lr.y + 15.5, '900 11.5px system-ui', GOLD, 'center');
+  text(ctx, '🗺 MAP · Lantern Coast · M', lr.x + lr.w / 2, lr.y + 16.5, '900 12.5px system-ui', GOLD, 'center');
 }
 
 export function questTarget(state) {
@@ -408,6 +445,7 @@ export function questTrackerInfo(state) {
     progress: Math.min(state.questProgress, q.target),
     target: q.target,
     reward: q.reward,
+    rewardShort: q.rewardShort,
     coins: q.coins,
     chain: questChainInfo(state),
     metres: target ? routeDistanceMetres(state.player, target) : null,
@@ -427,42 +465,53 @@ export function questChainInfo(state) {
   }));
 }
 
+// Distance + reward as one pill line, exported for tests.
+export function rewardPillText(info) {
+  const dist = info.metres === null || info.metres === undefined ? '' : `◆ ${info.metres} m ${info.bearing} · `;
+  return `${dist}🎁 REWARD ${info.rewardShort || info.reward}`;
+}
+
 function drawQuestTracker(ctx, state) {
   const r = HUD_RECTS.questTracker, info = questTrackerInfo(state);
-  panel(ctx, r, 0.9);
-  const short = { lanterns: 'LANTERNS', silverfin: 'FEED HARBOR', thorns: 'THORNS', tonic: 'EMBER TONIC', bell: 'CROWN BELL' };
+  panel(ctx, r, 0.92);
+  const short = { lanterns: 'LANTERNS', silverfin: 'FEED', thorns: 'THORNS', tonic: 'TONIC', bell: 'BELL' };
   text(ctx, `📜 QUEST ${info.done ? '' : info.step + ' · '}${info.done ? info.title.toUpperCase() : short[QUESTS[state.questIndex].id]}`,
-    r.x + 14, r.y + 23, '900 12px system-ui', GOLD);
-  // quest-chain pips: 1✓ 2▶ 3○ 4○ 5○ — where you are in the five
+    r.x + 14, r.y + 22, '900 12.5px system-ui', GOLD);
+  // quest-chain pips, big enough to read: 1✓ 2▶ 3○ 4○ 5○
   questChainInfo(state).forEach((step, i) => {
-    const cx = r.x + r.w - 62 + i * 13, cy = r.y + 18;
+    const cx = r.x + r.w - 76 + i * 16, cy = r.y + 17;
     ctx.fillStyle = step.status === 'done' ? '#57d977' : step.status === 'active' ? GOLD : 'rgba(255,255,255,.16)';
-    ctx.beginPath(); ctx.arc(cx, cy, 6.2, 0, 6.29); ctx.fill();
-    text(ctx, step.status === 'done' ? '✓' : `${step.n}`, cx, cy + 3.5,
-      '900 9px system-ui', step.status === 'locked' ? '#94a3b8' : '#0b1220', 'center');
+    ctx.beginPath(); ctx.arc(cx, cy, 7.6, 0, 6.29); ctx.fill();
+    if (step.status === 'active') { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.8; ctx.stroke(); }
+    text(ctx, step.status === 'done' ? '✓' : `${step.n}`, cx, cy + 4,
+      '900 10.5px system-ui', step.status === 'locked' ? '#94a3b8' : '#0b1220', 'center');
   });
   if (info.done) {
-    text(ctx, 'Free roam: shards, shrines, fishing, trading', r.x + 14, r.y + 48, 'bold 12.5px system-ui', '#fff');
-    text(ctx, '🎁 REWARD claimed: the coast remembers you', r.x + 14, r.y + 72, '900 11.5px system-ui', '#9be7ff');
+    text(ctx, 'Free roam: shards, shrines, fishing, trading', r.x + 14, r.y + 46, 'bold 13px system-ui', '#fff');
+    ctx.fillStyle = 'rgba(255,209,102,.18)'; roundRect(ctx, r.x + 12, r.y + 58, r.w - 24, 24, 12); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,209,102,.65)'; ctx.lineWidth = 1.3; ctx.stroke();
+    text(ctx, '🎁 REWARD claimed: the coast remembers you', r.x + r.w / 2, r.y + 74, '900 11.5px system-ui', '#ffe9a8', 'center');
     return;
   }
-  wrapLines(ctx, info.detail, '600 12.5px system-ui', r.w - 28, 2)
-    .forEach((line, i) => text(ctx, line, r.x + 14, r.y + 43 + i * 15, '600 12.5px system-ui', '#f1f5f9'));
-  const dist = info.metres === null ? '' : `◆ ${info.metres} m ${info.bearing}  `;
-  const rewardLine = `${dist}🎁 REWARD ${info.reward}`;
+  wrapLines(ctx, info.detail, '600 13px system-ui', r.w - 28, 2)
+    .forEach((line, i) => text(ctx, line, r.x + 14, r.y + 41 + i * 15, '600 13px system-ui', '#f1f5f9'));
+  // reward pill: distance/bearing and the prize, gold on ink, own row
+  ctx.fillStyle = 'rgba(255,209,102,.18)'; roundRect(ctx, r.x + 12, r.y + 64, r.w - 24, 22, 11); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,209,102,.7)'; ctx.lineWidth = 1.3; ctx.stroke();
+  const rewardLine = rewardPillText(info);
   let rewardSize = 11.5;
   ctx.font = `900 ${rewardSize}px system-ui`;
-  while (ctx.measureText(rewardLine).width > r.w - 28 && rewardSize > 8.5) {
+  while (ctx.measureText(rewardLine).width > r.w - 58 && rewardSize > 9) {
     rewardSize -= 0.5; ctx.font = `900 ${rewardSize}px system-ui`;
   }
-  text(ctx, rewardLine, r.x + 14, r.y + 82, `900 ${rewardSize}px system-ui`, '#9be7ff');
-  // progress segments + count
-  const segW = (r.w - 66 - (info.target - 1) * 5) / info.target;
+  text(ctx, rewardLine, r.x + r.w / 2, r.y + 79, `900 ${rewardSize}px system-ui`, '#ffe9a8', 'center');
+  // progress segments + count pill
+  const segW = (r.w - 72 - (info.target - 1) * 5) / info.target;
   for (let i = 0; i < info.target; i++) {
     ctx.fillStyle = i < info.progress ? '#57d977' : 'rgba(255,255,255,.18)';
-    roundRect(ctx, r.x + 14 + i * (segW + 5), r.y + 90, segW, 7, 3.5); ctx.fill();
+    roundRect(ctx, r.x + 14 + i * (segW + 5), r.y + 92, segW, 8, 4); ctx.fill();
   }
-  text(ctx, `${info.progress}/${info.target}`, r.x + r.w - 14, r.y + 97, '900 12px system-ui', '#8ff0b3', 'right');
+  text(ctx, `${info.progress}/${info.target}`, r.x + r.w - 14, r.y + 99.5, '900 13px system-ui', '#8ff0b3', 'right');
 }
 
 // --- Inventory hotbar with rarity glows ---
@@ -473,48 +522,76 @@ export const HOTBAR = [
   ['trail-cake', 'Cake', 'uncommon', '#ff8fab'],
 ];
 
+// Rarity tier 1..5, exported for tests: pips + stripe + text, so rarity
+// never depends on colour alone.
+export const RARITY_TIER = { common: 1, uncommon: 2, rare: 3, epic: 4, legendary: 5 };
+
+export const RARITY_COLOR = {
+  common: '#b8c0cc', uncommon: '#57d977', rare: '#38bdf8', epic: '#c084fc', legendary: '#ffd166',
+};
+
 // Crafting read-out for the hotbar header, exported for tests: the first
-// recipe you can make right now (cost -> rarity), or what the tonic needs.
+// recipe you can make right now, with have/need per ingredient, or what
+// is still missing for the tonic.
 export function craftLineInfo(inventory) {
   const ready = RECIPES.find((rec) => canCraft(inventory, rec));
   const rec = ready || RECIPES[0];
+  const ingredients = Object.entries(rec.needs).map(([key, need]) => ({
+    key, need, have: inventory[key] || 0, ok: (inventory[key] || 0) >= need,
+  }));
+  const cost = ingredients.map((i) => `${i.key} ${i.have}/${i.need}${i.ok ? '✓' : '✗'}`).join(' · ');
+  const short = rec.name.replace('Ember ', '').replace('Lantern ', '').replace('Trail ', '');
   return {
     ready: Boolean(ready),
     recipe: rec,
+    ingredients,
+    missing: ingredients.filter((i) => !i.ok),
     text: ready
-      ? `🔨 CRAFT C ready: ${rec.name} (${craftNeedsText(rec)}) → ${rec.rarity.toUpperCase()}`
-      : `🔨 CRAFT C: ${rec.name} needs ${craftNeedsText(rec)} → ${rec.rarity.toUpperCase()}`,
+      ? `🔨 CRAFT [C] READY: ${short} · ${cost} → ${rec.rarity.toUpperCase()}`
+      : `🔨 CRAFT [C] ${short}: ${cost} → ${rec.rarity.toUpperCase()}`,
   };
 }
 
 function drawInventoryHotbar(ctx, state) {
   const r = HUD_RECTS.hotbar;
-  panel(ctx, r, 0.9, 16);
-  text(ctx, '🎒 INVENTORY', r.x + 14, r.y + 17, '900 10.5px system-ui', GOLD);
+  panel(ctx, r, 0.92, 16);
+  text(ctx, '🎒 INVENTORY', r.x + 14, r.y + 18, '900 11.5px system-ui', GOLD);
   const craft = craftLineInfo(state.player.inventory);
-  text(ctx, craft.text, r.x + r.w - 14, r.y + 17, '900 10.5px system-ui',
-    craft.ready ? '#8ff0b3' : '#94a3b8', 'right');
-  const slot = 60, gap = 6, x0 = r.x + (r.w - (HOTBAR.length * slot + (HOTBAR.length - 1) * gap)) / 2, y = r.y + 22;
+  // craft pill: green when ready, grey when an ingredient is missing
+  ctx.font = '900 11px system-ui';
+  const cw = ctx.measureText(craft.text).width + 20;
+  ctx.fillStyle = craft.ready ? 'rgba(87,217,119,.20)' : 'rgba(255,255,255,.08)';
+  roundRect(ctx, r.x + r.w - 12 - cw, r.y + 4, cw, 20, 10); ctx.fill();
+  ctx.strokeStyle = craft.ready ? '#57d977' : 'rgba(148,163,184,.6)'; ctx.lineWidth = 1.3; ctx.stroke();
+  text(ctx, craft.text, r.x + r.w - 12 - cw / 2, r.y + 18, '900 11px system-ui',
+    craft.ready ? '#8ff0b3' : '#cbd5e1', 'center');
+  const slot = 64, gap = 6, x0 = r.x + (r.w - (HOTBAR.length * slot + (HOTBAR.length - 1) * gap)) / 2, y = r.y + 27;
   HOTBAR.forEach(([key, name, rarity, color], i) => {
     const sx = x0 + i * (slot + gap), count = state.player.inventory[key] || 0;
     ctx.save();
     if (count > 0) { ctx.shadowColor = color; ctx.shadowBlur = rarity === 'legendary' || rarity === 'epic' ? 13 : 7; }
     ctx.fillStyle = count > 0 ? 'rgba(255,255,255,.10)' : 'rgba(255,255,255,.04)';
-    roundRect(ctx, sx, y, slot, 52, 10); ctx.fill();
+    roundRect(ctx, sx, y, slot, 53, 10); ctx.fill();
     ctx.strokeStyle = count > 0 ? color : 'rgba(148,163,184,.4)';
-    ctx.lineWidth = rarity === 'legendary' ? 2.4 : 1.8; ctx.stroke();
+    ctx.lineWidth = rarity === 'legendary' ? 2.6 : 2; ctx.stroke();
     ctx.restore();
+    // rarity stripe across the slot top + tier pips top-left
+    ctx.fillStyle = count > 0 ? color : 'rgba(100,116,139,.7)';
+    roundRect(ctx, sx + 8, y + 3, slot - 16, 4, 2); ctx.fill();
+    for (let t = 0; t < RARITY_TIER[rarity]; t++) {
+      ctx.beginPath(); ctx.arc(sx + 9 + t * 7, y + 14, 2.4, 0, 6.29); ctx.fill();
+    }
     ctx.globalAlpha = count > 0 ? 1 : 0.42;
-    drawItemIcon(ctx, key, sx + slot / 2, y + 19);
+    drawItemIcon(ctx, key, sx + slot / 2, y + 21);
     ctx.globalAlpha = 1;
     // count badge
     ctx.fillStyle = count > 0 ? color : '#475569';
-    ctx.beginPath(); ctx.arc(sx + slot - 9, y + 9, 10, 0, 6.29); ctx.fill();
+    ctx.beginPath(); ctx.arc(sx + slot - 10, y + 13, 11, 0, 6.29); ctx.fill();
     ctx.strokeStyle = 'rgba(8,14,24,.9)'; ctx.lineWidth = 1.6; ctx.stroke();
-    text(ctx, `${count}`, sx + slot - 9, y + 13, '900 11.5px system-ui', '#0b1220', 'center');
-    text(ctx, name, sx + slot / 2, y + 40, '900 10px system-ui', count > 0 ? '#fff' : '#94a3b8', 'center');
+    text(ctx, `${count}`, sx + slot - 10, y + 17.5, '900 12.5px system-ui', '#0b1220', 'center');
+    text(ctx, name, sx + slot / 2, y + 40, '900 11px system-ui', count > 0 ? '#fff' : '#94a3b8', 'center');
     // rarity named, not just coloured: COMMON..LEGENDARY under every item
-    text(ctx, rarity.toUpperCase(), sx + slot / 2, y + 50, '900 7.5px system-ui',
+    text(ctx, rarity.toUpperCase(), sx + slot / 2, y + 50, '900 8.5px system-ui',
       count > 0 ? color : '#64748b', 'center');
   });
 }
@@ -573,21 +650,36 @@ export function drawItemIcon(ctx, key, x, y) {
 export function vehicleGaugeInfo(state) {
   const p = state.player;
   const skiffUnlocked = Boolean(state.npcs?.[0]?.memory?.includes('gave_fish'));
-  if (p.mounted) return { mode: 'stag', title: '🦌 EMBER STAG · R', speed: '43 km/h', barLabel: 'STAG STAMINA', value: p.stamina, max: p.maxStamina };
-  if (p.sailing) return { mode: 'skiff', title: '⛵ MIRA’S SKIFF · B', speed: '30 km/h', barLabel: 'SAIL STAMINA', value: p.stamina, max: p.maxStamina };
+  const rides = [
+    { icon: '🦌', name: 'STAG', key: 'R', speed: '43 km/h', active: Boolean(p.mounted) },
+    { icon: '⛵', name: 'SKIFF', key: 'B', speed: skiffUnlocked || p.sailing ? '30 km/h' : 'at pier', active: Boolean(p.sailing) },
+  ];
+  if (p.mounted) return { mode: 'stag', title: '🦌 EMBER STAG · R', speed: '43 km/h', barLabel: 'STAG · STAMINA', value: p.stamina, max: p.maxStamina, rides };
+  if (p.sailing) return { mode: 'skiff', title: '⛵ MIRA’S SKIFF · B', speed: '30 km/h', barLabel: 'SAIL · STAMINA', value: p.stamina, max: p.maxStamina, rides };
   return {
     mode: 'foot',
     title: skiffUnlocked ? '🦌 STAG R 43km/h · ⛵ SKIFF B 30km/h' : '🦌 STAG R 43km/h · ⛵ SKIFF B pier',
-    speed: '', barLabel: 'TRAVEL STAMINA', value: p.stamina, max: p.maxStamina,
+    speed: '', barLabel: 'TRAVEL · STAMINA', value: p.stamina, max: p.maxStamina, rides,
   };
 }
 
 export function drawVehicleGauge(ctx, state) {
   const r = HUD_RECTS.mountGauge, info = vehicleGaugeInfo(state);
-  panel(ctx, r, 0.92);
-  text(ctx, info.title, r.x + 14, r.y + 20, `900 ${info.mode === 'foot' ? 11.5 : 12}px system-ui`, GOLD);
-  text(ctx, info.speed, r.x + r.w - 14, r.y + 22, `900 ${info.mode === 'foot' ? 14 : 20}px system-ui`, '#fff', 'right');
-  sleekBar(ctx, r.x + 14, r.y + 30, r.w - 28, 12, info.barLabel, info.value, info.max, '#ff7b3d', '#ffd166');
+  panel(ctx, r, 0.94);
+  if (info.mode === 'foot') {
+    // both rides as their own pills: icon, name, key, speed — no cramming
+    info.rides.forEach((ride, i) => {
+      const px = r.x + 12 + i * ((r.w - 24) / 2 + 4), pw = (r.w - 32) / 2;
+      ctx.fillStyle = 'rgba(255,209,102,.14)'; roundRect(ctx, px, r.y + 8, pw, 24, 12); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,209,102,.6)'; ctx.lineWidth = 1.3; ctx.stroke();
+      text(ctx, `${ride.icon} ${ride.name} [${ride.key}] ${ride.speed}`, px + pw / 2, r.y + 24,
+        '900 11px system-ui', '#ffe9a8', 'center');
+    });
+  } else {
+    text(ctx, info.title, r.x + 14, r.y + 26, '900 13px system-ui', GOLD);
+    text(ctx, info.speed, r.x + r.w - 14, r.y + 28, '900 22px system-ui', '#fff', 'right');
+  }
+  sleekBar(ctx, r.x + 14, r.y + 38, r.w - 28, 16, info.barLabel, info.value, info.max, '#ff7b3d', '#ffd166');
 }
 
 function drawControlsHint(ctx, state) {
@@ -603,61 +695,133 @@ function drawMemoryChip(ctx, state) {
   panel(ctx, r, 0.9, 13);
   const best = [...state.npcs].sort((a, b) => relationshipScore(b) - relationshipScore(a))[0];
   const who = best && best.memory.length
-    ? `${best.name.split(' ')[0]} ${heartsText(best)} ${best.mood}`
+    ? `${shortName(best)} ${heartsText(best)} ${best.mood} · ${best.memory.length} deeds`
     : 'no deeds yet — help someone';
-  text(ctx, '♥ NPC MEMORY', r.x + 13, r.y + 17, '900 10.5px system-ui', '#ff8fab');
-  text(ctx, `${who} · N board`, r.x + 13, r.y + 34, 'bold 11.5px system-ui', '#fff');
+  text(ctx, '♥ NPC MEMORY', r.x + 13, r.y + 16, '900 11px system-ui', '#ff8fab');
+  text(ctx, 'N board', r.x + r.w - 13, r.y + 16, '900 11px system-ui', '#94a3b8', 'right');
+  text(ctx, who, r.x + 13, r.y + 35, '900 14px system-ui', '#fff');
 }
 
+// THE HERO PANEL (variant B4): NPC memory at reading size. Big mood pill,
+// big hearts + progress to the next tier, the person's actual speech in a
+// bubble, then deed -> consequence cards stacked large. Trade prices, when
+// open, take the footer slot — memory literally sets the price.
 export function drawNpcDialogue(ctx, state, npc) {
-  const r = HUD_RECTS.dialogue;
-  panel(ctx, r, 0.95, 16);
-  ctx.fillStyle = npc.color; ctx.beginPath(); ctx.arc(r.x + 44, r.y + 46, 32, 0, 6.29); ctx.fill();
+  const r = HUD_RECTS.dialogue, prog = relationshipProgress(npc);
+  panel(ctx, r, 0.96, 18);
+  ctx.strokeStyle = 'rgba(255,143,171,.75)'; ctx.lineWidth = 2.4;
+  roundRect(ctx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 17); ctx.stroke();
+  const x = r.x + 20, w = r.w - 40;
+  // header band
+  text(ctx, '♥ NPC MEMORY', x, r.y + 30, '900 15px system-ui', '#ff8fab');
+  text(ctx, `${shortName(npc).toUpperCase()} REMEMBERS YOU`, r.x + r.w - 20, r.y + 30,
+    '900 11.5px system-ui', '#ffe9a8', 'right');
+  ctx.fillStyle = 'rgba(255,143,171,.4)'; ctx.fillRect(x, r.y + 40, w, 1.6);
+  // portrait + name + role
+  ctx.fillStyle = npc.color; ctx.beginPath(); ctx.arc(x + 34, r.y + 82, 34, 0, 6.29); ctx.fill();
   ctx.strokeStyle = GOLD; ctx.lineWidth = 3; ctx.stroke();
-  ctx.font = '34px serif'; ctx.textAlign = 'center';
-  ctx.fillText(npc.id === 'mira' ? '⛵' : npc.id === 'bram' ? '⚒' : npc.id === 'wren' ? '🎣' : npc.id === 'sora' ? '🏮' : '🧭', r.x + 44, r.y + 58);
-  text(ctx, npc.name, r.x + 88, r.y + 32, '900 18px system-ui', '#fff');
-  text(ctx, npc.role, r.x + 88, r.y + 50, 'bold 11.5px system-ui', '#94a3b8');
-  ctx.font = '900 11.5px system-ui';
+  ctx.font = '38px serif'; ctx.textAlign = 'center';
+  ctx.fillText(npc.id === 'mira' ? '⛵' : npc.id === 'bram' ? '⚒' : npc.id === 'wren' ? '🎣' : npc.id === 'sora' ? '🏮' : '🧭', x + 34, r.y + 96);
+  text(ctx, npc.name, x + 82, r.y + 74, '900 21px system-ui', '#fff');
+  text(ctx, npc.role, x + 82, r.y + 94, 'bold 12.5px system-ui', '#94a3b8');
+  // big mood pill
   const mood = `MOOD: ${npc.mood}`;
-  const mw = ctx.measureText(mood).width + 20;
-  ctx.fillStyle = npc.mood.includes('Trusted') ? '#1f7a48' : npc.mood === 'Hurt' ? '#9d2c2c' : '#7a5a12';
-  roundRect(ctx, r.x + r.w - mw - 12, r.y + 14, mw, 24, 12); ctx.fill();
-  text(ctx, mood, r.x + r.w - mw / 2 - 12, r.y + 30, '900 11.5px system-ui', '#fff', 'center');
-  // memory badge — the hero system, labelled NPC MEMORY, two lines max
-  const badgeLines = wrapLines(ctx, `♥ NPC MEMORY — ${memoryBadge(npc)}`, '900 12px system-ui', r.w - 116, 2);
-  const bh = badgeLines.length > 1 ? 36 : 24;
-  ctx.fillStyle = 'rgba(255,209,102,.16)'; roundRect(ctx, r.x + 88, r.y + 54, r.w - 100, bh, 9); ctx.fill();
-  ctx.strokeStyle = GOLD; ctx.lineWidth = 1.6; ctx.stroke();
-  badgeLines.forEach((line, i) => text(ctx, line, r.x + 98, r.y + 70 + i * 15, '900 12px system-ui', '#ffe9a8'));
-  text(ctx, heartsText(npc), r.x + 44, r.y + 96, '900 14px system-ui', '#ff8fab', 'center');
-  text(ctx, `${relationshipScore(npc)} deed-points`, r.x + 44, r.y + 112, 'bold 10px system-ui', '#94a3b8', 'center');
-  wrapLines(ctx, dialogueFor(npc, state.questIndex), 'italic 600 14.5px system-ui', r.w - 116, 2)
-    .forEach((line, i) => text(ctx, line, r.x + 88, r.y + 54 + bh + 19 + i * 18, 'italic 600 14.5px system-ui', '#f1f5f9'));
-  // Compact deed→consequence strip (variant B idea, shrunk to one row):
-  // the last three things this person remembers, and what each changed.
-  const deeds = npc.memory.slice(-3);
-  if (deeds.length) {
-    const stripY = r.y + r.h - 58, cardW = (r.w - 100 - (deeds.length - 1) * 8) / deeds.length;
-    deeds.forEach((deed, i) => {
-      const card = deedCard(deed), cx = r.x + 88 + i * (cardW + 8);
-      ctx.fillStyle = 'rgba(255,209,102,.13)';
-      roundRect(ctx, cx, stripY, cardW, 36, 9); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,209,102,.65)'; ctx.lineWidth = 1.3; ctx.stroke();
-      text(ctx, `${card.icon} ${card.label}`, cx + cardW / 2, stripY + 15,
-        '900 11px system-ui', '#f1f5f9', 'center');
-      text(ctx, card.consequence, cx + cardW / 2, stripY + 30,
-        '900 12px system-ui', '#8ff0b3', 'center');
-      if (i < deeds.length - 1) {
-        text(ctx, '›', cx + cardW + 4, stripY + 23, '900 14px system-ui', GOLD, 'center');
-      }
-    });
+  ctx.font = '900 16px system-ui';
+  const mw = ctx.measureText(mood).width + 30;
+  ctx.fillStyle = /Trusted|Family/.test(npc.mood) ? '#1f7a48' : npc.mood === 'Hurt' ? '#9d2c2c' : '#7a5a12';
+  roundRect(ctx, x + 82, r.y + 100, mw, 30, 15); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1.6; ctx.stroke();
+  text(ctx, mood, x + 82 + mw / 2, r.y + 121, '900 16px system-ui', '#fff', 'center');
+  // big hearts + score
+  text(ctx, prog.heartsText, x, r.y + 164, '900 34px system-ui', '#ff8fab');
+  text(ctx, `${prog.hearts}/5 hearts`, x + 176, r.y + 150, '900 15px system-ui', '#fff');
+  text(ctx, `${prog.score} deed-points · ${npc.memory.length} deeds`,
+    x + 176, r.y + 168, 'bold 12px system-ui', '#94a3b8');
+  // progress to next tier
+  const nextLine = prog.nextTier
+    ? `Next: ${prog.nextTier} at ${prog.nextAt} pts — ${prog.pointsToNext} to go`
+    : 'Family — the coast is home now';
+  text(ctx, nextLine, x, r.y + 190, '900 12.5px system-ui', '#ffe9a8');
+  ctx.fillStyle = 'rgba(255,255,255,.14)'; roundRect(ctx, x, r.y + 197, w, 10, 5); ctx.fill();
+  if (prog.frac > 0.02) {
+    const g = ctx.createLinearGradient(x, 0, x + w, 0);
+    g.addColorStop(0, '#ff5d8f'); g.addColorStop(1, '#ffd166');
+    ctx.fillStyle = g; roundRect(ctx, x + 1, r.y + 198, Math.max(8, (w - 2) * prog.frac), 8, 4); ctx.fill();
   }
-  const perks = unlockedPerks(npc);
-  const footer = perks.length
-    ? `✓ PERK: ${perks[0]} · E talk · T trade · N board`
-    : `💬 “${gossipLine(npc)}” · E talk · T trade · N board`;
-  text(ctx, footer, r.x + 88, r.y + r.h - 9, '900 11px system-ui', perks.length ? '#8ff0b3' : '#94a3b8');
+  // speech bubble: what they actually say because of what you did
+  const speechY = r.y + 216;
+  ctx.fillStyle = 'rgba(255,241,214,.97)';
+  roundRect(ctx, x, speechY, w, 92, 14); ctx.fill();
+  ctx.beginPath(); // bubble tail toward the portrait
+  ctx.moveTo(x + 26, speechY + 2); ctx.lineTo(x + 44, speechY - 12); ctx.lineTo(x + 58, speechY + 2);
+  ctx.closePath(); ctx.fill();
+  text(ctx, `💬 ${shortName(npc).toUpperCase()} SAYS`, x + 16, speechY + 21, '900 11px system-ui', '#9d2c5c');
+  const speechLines = wrapLines(ctx, dialogueFor(npc, state.questIndex), 'italic 700 16px system-ui', w - 32, 3);
+  speechLines.forEach((line, i) => text(ctx, line, x + 16, speechY + 44 + i * 20, 'italic 700 16px system-ui', '#1c2430'));
+  const badge = speechLines.length > 2 ? '' : npc.memory.length
+    ? `♥ Remembers: ${(memoryBadge(npc).split('REMEMBERS: ')[1] || '').replace(' from the thorn sprites', '').replace(' when the harbor was hungry', '')}`
+    : '♥ No deeds yet — she is watching.';
+  let badgeSize = 11.5;
+  ctx.font = `900 ${badgeSize}px system-ui`;
+  while (ctx.measureText(badge).width > w - 48 && badgeSize > 8.5) {
+    badgeSize -= 0.5; ctx.font = `900 ${badgeSize}px system-ui`;
+  }
+  if (badge) text(ctx, badge, x + 16, speechY + 84, `900 ${badgeSize}px system-ui`, '#9d2c5c');
+  // deed -> consequence cards, stacked large
+  const deedsY = speechY + 110;
+  text(ctx, 'WHAT YOU DID  →  WHAT IT CHANGED', x, deedsY, '900 12.5px system-ui', GOLD);
+  const deeds = npc.memory.slice(-3);
+  const pitch = state.showTrade ? 44 : 52, cardH = pitch - 8;
+  for (let i = 0; i < 3; i++) {
+    const cy = deedsY + 10 + i * pitch;
+    if (i < deeds.length) {
+      const card = deedCard(deeds[i]), pts = DEED_WEIGHTS[deeds[i]] ?? 1;
+      ctx.fillStyle = 'rgba(255,209,102,.13)'; roundRect(ctx, x, cy, w, cardH, 11); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,209,102,.7)'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.font = '24px serif'; ctx.textAlign = 'center'; ctx.fillText(card.icon, x + 28, cy + cardH / 2 + 8);
+      text(ctx, card.label, x + 54, cy + cardH / 2 - 2, '900 15px system-ui', '#f1f5f9');
+      text(ctx, `${pts > 0 ? '+' : ''}${pts} deed-points`, x + 54, cy + cardH / 2 + 15, 'bold 11px system-ui', '#94a3b8');
+      text(ctx, '→', x + 208, cy + cardH / 2 + 7, '900 20px system-ui', GOLD, 'center');
+      text(ctx, card.consequence, x + w - 14, cy + cardH / 2 + 6, '900 16px system-ui', '#8ff0b3', 'right');
+    } else {
+      ctx.strokeStyle = 'rgba(148,163,184,.45)'; ctx.lineWidth = 1.4; ctx.setLineDash([6, 5]);
+      roundRect(ctx, x, cy, w, cardH, 11); ctx.stroke(); ctx.setLineDash([]);
+      text(ctx, deeds.length ? '♡  One more kindness lands here…' : '♡  Help them — the first deed lands here…',
+        x + w / 2, cy + cardH / 2 + 5, 'italic bold 13px system-ui', '#94a3b8', 'center');
+    }
+  }
+  const footY = deedsY + 10 + 3 * pitch + 6;
+  if (state.showTrade) drawTradeSection(ctx, state, npc, x, footY, w);
+  else {
+    const perks = unlockedPerks(npc);
+    ctx.fillStyle = perks.length ? 'rgba(87,217,119,.14)' : 'rgba(255,255,255,.06)';
+    roundRect(ctx, x, footY, w, 40, 11); ctx.fill();
+    ctx.strokeStyle = perks.length ? 'rgba(87,217,119,.7)' : 'rgba(148,163,184,.4)'; ctx.lineWidth = 1.4; ctx.stroke();
+    const footLine = perks.length ? `✓ PERK UNLOCKED: ${perks[0]}` : `💬 Gossip: “${gossipLine(npc)}”`;
+    wrapLines(ctx, footLine, '900 13.5px system-ui', w - 28, 2)
+      .forEach((line, i) => text(ctx, line, x + 14, footY + 18 + i * 16, '900 13.5px system-ui',
+        perks.length ? '#8ff0b3' : '#cbd5e1'));
+    text(ctx, 'E talk · T trade prices · N memory board', x, r.y + r.h - 14, '900 12px system-ui', '#94a3b8');
+  }
+}
+
+// Trade prices inside the hero panel: the price IS the consequence.
+function drawTradeSection(ctx, state, npc, x, y, w) {
+  text(ctx, `🪙 TRADE PRICES — ${shortName(npc)}`, x, y + 14, '900 15px system-ui', GOLD);
+  text(ctx, priceReason(npc, 'fish').replace('their favourite — premium paid', 'favourite · premium')
+    .replace('trusted friend — best prices', 'trusted · best prices')
+    .replace('hurt — prices suffer', 'hurt · prices suffer'), x + w, y + 14, 'bold 11.5px system-ui', '#ff8fab', 'right');
+  const rows = [['fish', 'Silverfin'], ['ore', 'Crown Ore'], ['herb', 'Herb'], ['wood', 'Pinewood']];
+  rows.forEach(([key, name], i) => {
+    const cw = (w - 18) / 4, cx = x + i * (cw + 6), cy = y + 24;
+    ctx.fillStyle = 'rgba(255,255,255,.07)'; roundRect(ctx, cx, cy, cw, 62, 9); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,209,102,.35)'; ctx.lineWidth = 1.2; ctx.stroke();
+    drawItemIcon(ctx, key, cx + cw / 2, cy + 17);
+    text(ctx, name, cx + cw / 2, cy + 38, 'bold 10.5px system-ui', '#fff', 'center');
+    text(ctx, `${ITEM_RARITY[key].toUpperCase()} ${'●'.repeat(RARITY_TIER[ITEM_RARITY[key]])}`, cx + cw / 2, cy + 47, '900 7.5px system-ui', RARITY_COLOR[ITEM_RARITY[key]], 'center');
+    text(ctx, `${tradePrice(npc, key)} ● ×${state.player.inventory[key] || 0}`,
+      cx + cw / 2, cy + 59, '900 12.5px system-ui', '#ffe45e', 'center');
+  });
 }
 
 function wrapLines(ctx, str, font, maxW, maxLines) {
@@ -675,18 +839,27 @@ function wrapLines(ctx, str, font, maxW, maxLines) {
   return lines;
 }
 
-// The coast remembers you: every named person's hearts, tier and deed count.
+// The coast remembers you: every named person's hearts, tier and deed
+// count at reading size, the person who remembers you most lit up.
 export function drawMemoryBoard(ctx, state) {
   const r = HUD_RECTS.memoryBoard;
   panel(ctx, r, 0.95);
-  text(ctx, '♥ NPC MEMORY — COAST REMEMBERS', r.x + 14, r.y + 24, '900 12px system-ui', '#ff8fab');
-  text(ctx, 'deeds → hearts → mood → prices & perks', r.x + 14, r.y + 41, 'bold 10.5px system-ui', '#94a3b8');
+  ctx.strokeStyle = 'rgba(255,143,171,.65)'; ctx.lineWidth = 2;
+  roundRect(ctx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 13); ctx.stroke();
+  text(ctx, '♥ NPC MEMORY BOARD', r.x + 14, r.y + 25, '900 14px system-ui', '#ff8fab');
+  text(ctx, 'the coast remembers you', r.x + 14, r.y + 42, 'bold 10.5px system-ui', '#94a3b8');
+  const best = [...state.npcs].sort((a, b) => relationshipScore(b) - relationshipScore(a))[0];
   state.npcs.forEach((npc, i) => {
-    const yy = r.y + 66 + i * 21;
-    ctx.fillStyle = npc.color; ctx.beginPath(); ctx.arc(r.x + 20, yy - 4, 7.5, 0, 6.29); ctx.fill();
-    text(ctx, npc.name.split(' ')[0], r.x + 34, yy, '900 12.5px system-ui', '#fff');
-    text(ctx, heartsText(npc), r.x + 88, yy, '12px system-ui', '#ff8fab');
-    text(ctx, `${npc.mood} · ${npc.memory.length} deeds`, r.x + r.w - 12, yy, 'bold 11px system-ui', '#cbd5e1', 'right');
+    const yy = r.y + 68 + i * 24;
+    if (npc === best && npc.memory.length) {
+      ctx.fillStyle = 'rgba(255,93,143,.18)';
+      roundRect(ctx, r.x + 8, yy - 17, r.w - 16, 23, 8); ctx.fill();
+    }
+    ctx.fillStyle = npc.color; ctx.beginPath(); ctx.arc(r.x + 22, yy - 5, 8, 0, 6.29); ctx.fill();
+    ctx.strokeStyle = 'rgba(8,14,24,.8)'; ctx.lineWidth = 1.2; ctx.stroke();
+    text(ctx, shortName(npc), r.x + 38, yy, '900 14px system-ui', '#fff');
+    text(ctx, heartsText(npc), r.x + 92, yy, '900 15px system-ui', '#ff8fab');
+    text(ctx, `${npc.mood} · ${npc.memory.length}`, r.x + r.w - 12, yy, 'bold 11.5px system-ui', '#cbd5e1', 'right');
   });
   text(ctx, 'Big deeds spread as gossip to everyone.', r.x + 14, r.y + r.h - 10, 'italic bold 10.5px system-ui', '#94a3b8');
 }
@@ -704,8 +877,10 @@ function drawQuestLog(ctx, state) {
   });
   const activeQuest = QUESTS[state.questIndex];
   if (activeQuest) {
+    ctx.fillStyle = 'rgba(255,209,102,.18)'; roundRect(ctx, r.x + 12, r.y + r.h - 32, r.w - 24, 22, 11); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,209,102,.65)'; ctx.lineWidth = 1.2; ctx.stroke();
     text(ctx, `🎁 REWARD ${activeQuest.rewardShort} · +${activeQuest.xp} XP`,
-      r.x + 14, r.y + r.h - 12, '900 11.5px system-ui', '#9be7ff');
+      r.x + r.w / 2, r.y + r.h - 17, '900 11.5px system-ui', '#ffe9a8', 'center');
   }
 }
 
@@ -735,7 +910,7 @@ function drawBigMap(ctx, state) {
   roundRect(ctx, r.x + r.w - 22 - skyW, r.y + 16, skyW, 26, 13); ctx.fill();
   ctx.strokeStyle = 'rgba(255,209,102,.6)'; ctx.lineWidth = 1.4; ctx.stroke();
   text(ctx, skyPill, r.x + r.w - 22 - skyW / 2, r.y + 33.5, '900 12px system-ui', '#ffe9a8', 'center');
-  const mx = r.x + 22, my = r.y + 68, mw = 852, mh = 356;
+  const mx = r.x + 22, my = r.y + 68, mw = 852, mh = 336;
   const { sx, sy } = drawTerrainMap(ctx, state, mx, my, mw, mh, { big: true });
   ctx.strokeStyle = 'rgba(255,209,102,.8)'; ctx.lineWidth = 2;
   roundRect(ctx, mx, my, mw, mh, 12); ctx.stroke();
@@ -775,71 +950,83 @@ function drawBigMap(ctx, state) {
   ctx.strokeStyle = 'rgba(255,209,102,.7)'; ctx.lineWidth = 1.2; ctx.stroke();
   text(ctx, routeLabel, sx(2050), sy(560) + 28, '900 10.5px system-ui', '#ffe9a8', 'center');
   // bottom strip: fast-travel nodes + collectible ledger
-  const by = my + mh + 16;
+  const by = my + mh + 14;
   text(ctx, '🏮 FAST TRAVEL', mx, by + 17, '900 12.5px system-ui', GOLD);
   fastTravelMenuEntries(state.player, state.shrinesLit).forEach((entry, i) => {
     const cx = mx + 118 + i * 148;
     ctx.fillStyle = entry.lit ? 'rgba(255,209,102,.22)' : 'rgba(255,255,255,.06)';
-    roundRect(ctx, cx, by, 140, 26, 9); ctx.fill();
+    roundRect(ctx, cx, by, 140, 27, 9); ctx.fill();
     ctx.strokeStyle = entry.lit ? GOLD : '#475569'; ctx.lineWidth = 1.5; ctx.stroke();
     text(ctx, `${entry.key} ${entry.name} ${entry.bearing} · ${entry.metres} m`, cx + 70, by + 17.5,
-      '900 11.5px system-ui', entry.lit ? '#ffe9a8' : '#94a3b8', 'center');
+      '900 12px system-ui', entry.lit ? '#ffe9a8' : '#94a3b8', 'center');
   });
   const ledger = collectibleLedger(state);
   text(ctx, `★ COLLECTIBLES — Sun shards ${ledger.shards}/12 · 🏮 Shrines ${ledger.shrines}/5 · Harbor lanterns ${ledger.lanterns}/3 · coast ${ledger.coastLit}% lit`,
-    mx, by + 52, '900 13.5px system-ui', '#ffe45e');
-  text(ctx, 'Keys 1–5 travel to a lit shrine', mx + mw, by + 52, 'bold 11.5px system-ui', '#94a3b8', 'right');
+    mx, by + 53, '900 14px system-ui', '#ffe45e');
+  text(ctx, 'Keys 1–5 travel to a lit shrine', mx + mw, by + 53, 'bold 12px system-ui', '#94a3b8', 'right');
   // quest chain with every reward + the two rides, one strip, no clutter
   ctx.fillStyle = 'rgba(255,209,102,.12)';
-  roundRect(ctx, mx, by + 60, mw, 24, 12); ctx.fill();
+  roundRect(ctx, mx, by + 62, mw, 27, 13); ctx.fill();
   ctx.strokeStyle = 'rgba(255,209,102,.45)'; ctx.lineWidth = 1.2; ctx.stroke();
   const chainText = '📜 QUEST CHAIN ' + questChainInfo(state)
     .map((step) => `${step.n}${step.status === 'done' ? '✓' : step.status === 'active' ? '▶' : '○'} ${step.rewardToken}`)
     .join(' → ');
-  text(ctx, chainText, mx + 14, by + 76, '900 11px system-ui', '#ffe9a8');
-  text(ctx, '🦌 STAG 43km/h R · ⛵ SKIFF 30km/h B', mx + mw - 14, by + 76,
-    '900 11px system-ui', '#9be7ff', 'right');
-  // right column: quest log, legend, NPC memory
+  text(ctx, chainText, mx + 14, by + 80, '900 12px system-ui', '#ffe9a8');
+  text(ctx, '🦌 STAG 43km/h R · ⛵ SKIFF 30km/h B', mx + mw - 14, by + 80,
+    '900 12px system-ui', '#9be7ff', 'right');
+  // right column: quest log, legend, and the NPC-memory board — the
+  // board gets the biggest type in the column, hero row lit pink.
   const cx0 = mx + mw + 20, cw = r.x + r.w - 22 - cx0;
-  let yy = my + 6;
-  text(ctx, '📜 QUEST LOG', cx0, yy + 16, '900 16px system-ui', GOLD); yy += 30;
+  let yy = my + 2;
+  text(ctx, '📜 QUEST LOG', cx0, yy + 16, '900 16px system-ui', GOLD); yy += 26;
   QUESTS.forEach((q, i) => {
     const done = i < state.questIndex, active = i === state.questIndex;
     text(ctx, `${done ? '✓' : active ? '▶' : '○'} ${q.title}`, cx0, yy + 14, '900 13px system-ui',
       done ? '#57d977' : active ? GOLD : '#64748b');
-    text(ctx, `🎁+${q.coins}●`, cx0 + cw, yy + 14, '900 11px system-ui',
-      done ? '#57d977' : active ? '#9be7ff' : '#64748b', 'right');
+    ctx.fillStyle = active ? 'rgba(255,209,102,.25)' : 'rgba(255,255,255,.07)';
+    roundRect(ctx, cx0 + cw - 62, yy, 62, 19, 9.5); ctx.fill();
+    text(ctx, `🎁 +${q.coins}●`, cx0 + cw - 31, yy + 14, '900 11.5px system-ui',
+      done ? '#57d977' : active ? '#ffe9a8' : '#94a3b8', 'center');
     if (active) {
       text(ctx, `${q.detail.split(' (')[0]} (${Math.min(state.questProgress, q.target)}/${q.target})`,
-        cx0 + 18, yy + 31, '11.5px system-ui', '#cbd5e1');
-      yy += 40;
-    } else yy += 23;
+        cx0 + 18, yy + 29, '11.5px system-ui', '#cbd5e1');
+      yy += 34;
+    } else yy += 20;
   });
   const info = questTrackerInfo(state);
   if (!info.done && info.metres !== null) {
     text(ctx, `◆ Objective ${info.metres} m ${info.bearing} · 🎁 ${info.reward}`, cx0, yy + 12, '900 11.5px system-ui', '#9be7ff');
-    yy += 24;
+    yy += 20;
   }
-  yy += 6;
-  text(ctx, 'LEGEND', cx0, yy + 14, '900 13px system-ui', GOLD); yy += 22;
+  text(ctx, 'LEGEND', cx0, yy + 12, '900 12.5px system-ui', GOLD); yy += 18;
   const legend = [
     ['#e6c98a', 'lantern road (route)'], [GOLD, '🏮 lit shrine = fast travel'],
     ['#94a3b8', 'unlit shrine'], ['#ffe45e', '★ sun shard collectible'],
     ['#ff5d8f', '! quest objective'], ['#fff', '▲ you · ● named person'],
   ];
   legend.forEach(([color, label], i) => {
-    const ly = yy + 13 + i * 17;
+    const ly = yy + 11 + i * 14;
     ctx.fillStyle = color; ctx.beginPath(); ctx.arc(cx0 + 7, ly - 4, 5, 0, 6.29); ctx.fill();
     text(ctx, label, cx0 + 20, ly, 'bold 11.5px system-ui', '#e2e8f0');
   });
-  yy += 22 + legend.length * 17 + 8;
-  text(ctx, '♥ NPC MEMORY', cx0, yy + 14, '900 13px system-ui', '#ff8fab'); yy += 22;
+  yy += 18 + legend.length * 14 + 6;
+  text(ctx, '♥ NPC MEMORY — COAST REMEMBERS', cx0, yy + 15, '900 14.5px system-ui', '#ff8fab'); yy += 23;
+  const best = [...state.npcs].sort((a, b) => relationshipScore(b) - relationshipScore(a))[0];
   state.npcs.forEach((npc, i) => {
-    const ly = yy + 13 + i * 17;
-    ctx.fillStyle = npc.color; ctx.beginPath(); ctx.arc(cx0 + 7, ly - 4, 6, 0, 6.29); ctx.fill();
-    text(ctx, npc.name.split(' ')[0], cx0 + 20, ly, '900 11.5px system-ui', '#fff');
-    text(ctx, `${heartsText(npc)} ${npc.mood}`, cx0 + cw, ly, 'bold 11px system-ui', '#ff8fab', 'right');
+    const ly = yy + 14 + i * 21;
+    if (npc === best && npc.memory.length) {
+      ctx.fillStyle = 'rgba(255,93,143,.20)';
+      roundRect(ctx, cx0 - 6, ly - 16, cw + 12, 22, 8); ctx.fill();
+    }
+    ctx.fillStyle = npc.color; ctx.beginPath(); ctx.arc(cx0 + 8, ly - 5, 7.5, 0, 6.29); ctx.fill();
+    text(ctx, shortName(npc), cx0 + 24, ly, '900 14px system-ui', '#fff');
+    text(ctx, heartsText(npc), cx0 + 86, ly, '900 15px system-ui', '#ff8fab');
+    text(ctx, `${npc.mood} · ${npc.memory.length} deeds`, cx0 + cw, ly, 'bold 11.5px system-ui', '#cbd5e1', 'right');
   });
+  yy += 23 + state.npcs.length * 21;
+  if (best && best.memory.length) {
+    text(ctx, `💬 ${shortName(best)}: “${gossipLine(best)}”`, cx0, yy + 8, 'italic 700 12.5px system-ui', '#ffb3c6');
+  }
 }
 
 function drawCompassRose(ctx, cx, cy, rad) {
@@ -855,31 +1042,4 @@ function drawCompassRose(ctx, cx, cy, rad) {
     ctx.closePath(); ctx.fill(); ctx.restore();
   }
   text(ctx, 'N', cx, cy - rad - 5, '900 13px system-ui', '#ff5d5d', 'center');
-}
-
-function drawTradePanel(ctx, state, npc) {
-  const r = HUD_RECTS.trade;
-  panel(ctx, r, 0.95);
-  text(ctx, `🪙 TRADE — ${npc.name.split(' ')[0]} ${heartsText(npc)}`, r.x + 16, r.y + 30, '900 16px system-ui', GOLD);
-  text(ctx, `♥ NPC MEMORY · Mood ${npc.mood}`, r.x + 16, r.y + 50, 'bold 11.5px system-ui', '#ff8fab');
-  text(ctx, priceReason(npc, 'fish'), r.x + 16, r.y + 66, 'bold 11.5px system-ui', '#cbd5e1');
-  const rows = [['fish', 'Silverfin'], ['ore', 'Crown Ore'], ['herb', 'Ember Herb'], ['wood', 'Pinewood']];
-  rows.forEach(([key, name], i) => {
-    const yy = r.y + 82 + i * 38;
-    ctx.fillStyle = 'rgba(255,255,255,.07)'; roundRect(ctx, r.x + 12, yy, r.w - 24, 32, 9); ctx.fill();
-    drawItemIcon(ctx, key, r.x + 34, yy + 16);
-    text(ctx, name, r.x + 56, yy + 16, 'bold 13.5px system-ui', '#fff');
-    const rarity = ITEM_RARITY[key];
-    text(ctx, rarity.toUpperCase(), r.x + 56, yy + 28, '900 8px system-ui',
-      rarity === 'rare' ? '#38bdf8' : rarity === 'uncommon' ? '#57d977' : '#b8c0cc');
-    text(ctx, `sell ${tradePrice(npc, key)} ● · ×${state.player.inventory[key] || 0}`,
-      r.x + r.w - 22, yy + 21, '900 13px system-ui', '#ffe45e', 'right');
-  });
-  const craft = craftLineInfo(state.player.inventory);
-  const shortName = craft.recipe.name.replace('Ember ', '').replace('Lantern ', '').replace('Trail ', '');
-  text(ctx, craft.ready
-    ? `🔨 CRAFT C ready: ${shortName} → ${craft.recipe.rarity.toUpperCase()}`
-    : `🔨 CRAFT C: ${shortName} needs ${craftNeedsText(craft.recipe)}`,
-    r.x + 16, r.y + r.h - 26, '900 11px system-ui', GOLD);
-  text(ctx, 'Press T again to sell 1 of your best item', r.x + 16, r.y + r.h - 10, 'bold 11px system-ui', '#94a3b8');
 }

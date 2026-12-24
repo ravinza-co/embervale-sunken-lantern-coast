@@ -10,17 +10,18 @@ import {
 import {
   ITEM_RARITY, NPCS, QUESTS, RECIPES, canCraft, craftItem, craftNeedsText,
   deedCard, dialogueFor, gossipLine, heartsText, memoryBadge, npcMood,
-  priceReason, recordNpcMemory, relationshipScore,
-  spreadGossip, tradePrice, unlockedPerks,
+  priceReason, recordNpcMemory, relationshipProgress, relationshipScore,
+  shortName, spreadGossip, tradePrice, unlockedPerks,
 } from '../game/src/npc-memory-quest-chain.js';
+import { applyStagedShot } from '../game/src/staged-screenshot-scenes.js';
 import { dayPhase, weatherFor } from '../game/src/sound-daycycle-weather.js';
 import {
   applySave, createPlayer, damagePlayer, gainXp, healPlayer, movePlayer,
   serializeSave, useTonic,
 } from '../game/src/player-health-stamina-mount.js';
 import {
-  HOTBAR, HUD_RECTS, craftLineInfo, questChainInfo, questTrackerInfo,
-  vehicleGaugeInfo,
+  HOTBAR, HUD_RECTS, RARITY_TIER, craftLineInfo, questChainInfo,
+  questTrackerInfo, rewardPillText, vehicleGaugeInfo, vitalBarInfo,
 } from '../game/src/hud-minimap-quest-inventory.js';
 
 test('world is one crossable coast with five biomes and a route', () => {
@@ -160,8 +161,8 @@ test('save round-trips player, memory, lanterns and shards', () => {
 test('HUD panels never overlap and centre frame stays free', () => {
   const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   // panels that can be on screen together in a world shot
-  const together = ['topBar', 'minimap', 'mapLabel', 'questTracker', 'memoryBoard',
-    'trade', 'dialogue', 'hotbar', 'mountGauge', 'memoryChip'];
+  const together = ['topBar', 'toast', 'minimap', 'mapLabel', 'questTracker', 'memoryBoard',
+    'dialogue', 'hotbar', 'mountGauge', 'memoryChip', 'controls'];
   for (let i = 0; i < together.length; i++) {
     for (let j = i + 1; j < together.length; j++) {
       assert.ok(!overlap(HUD_RECTS[together[i]], HUD_RECTS[together[j]]),
@@ -169,8 +170,8 @@ test('HUD panels never overlap and centre frame stays free', () => {
     }
   }
   // no world panel intrudes on the centre band where characters stand
-  const centre = { x: 330, y: 120, w: 620, h: 320 };
-  for (const name of ['minimap', 'questTracker', 'memoryBoard', 'trade', 'mountGauge']) {
+  const centre = { x: 420, y: 100, w: 570, h: 520 };
+  for (const name of ['minimap', 'questTracker', 'memoryBoard', 'dialogue', 'mountGauge', 'toast']) {
     assert.ok(!overlap(HUD_RECTS[name], centre), `${name} intrudes on centre frame`);
   }
   assert.ok(HUD_RECTS.topBar.h <= 52, 'top bar stays slim');
@@ -221,10 +222,14 @@ test('inventory rarity is one table; crafting line names cost and rarity', () =>
   assert.equal(craftNeedsText(RECIPES[0]), '2 herb + 1 wood');
   const ready = craftLineInfo({ herb: 3, wood: 2, ore: 0, fish: 0 });
   assert.equal(ready.ready, true);
-  assert.match(ready.text, /CRAFT C ready: Ember Tonic \(2 herb \+ 1 wood\) → EPIC/);
-  const short = craftLineInfo({ herb: 0, wood: 0, ore: 0, fish: 0 });
+  assert.match(ready.text, /CRAFT \[C\] READY: Tonic · herb 3\/2✓ · wood 2\/1✓ → EPIC/);
+  assert.deepEqual(ready.ingredients.map((i) => [i.key, i.have, i.need, i.ok]),
+    [['herb', 3, 2, true], ['wood', 2, 1, true]]);
+  assert.equal(ready.missing.length, 0);
+  const short = craftLineInfo({ herb: 1, wood: 0, ore: 0, fish: 0 });
   assert.equal(short.ready, false);
-  assert.match(short.text, /needs 2 herb/);
+  assert.match(short.text, /herb 1\/2✗/);
+  assert.deepEqual(short.missing.map((i) => i.key), ['herb', 'wood']);
 });
 
 test('mount/skiff gauge and day-night/weather name their system', () => {
@@ -233,10 +238,10 @@ test('mount/skiff gauge and day-night/weather name their system', () => {
   assert.equal(foot.mode, 'foot');
   assert.match(foot.title, /STAG R 43km\/h/);
   assert.match(foot.title, /SKIFF B 30km\/h/);
-  assert.equal(foot.barLabel, 'TRAVEL STAMINA');
+  assert.equal(foot.barLabel, 'TRAVEL · STAMINA');
   const stag = vehicleGaugeInfo({ player: { ...base, mounted: true }, npcs: [] });
   assert.equal(stag.speed, '43 km/h');
-  assert.equal(stag.barLabel, 'STAG STAMINA');
+  assert.equal(stag.barLabel, 'STAG · STAMINA');
   const skiff = vehicleGaugeInfo({ player: { ...base, sailing: true }, npcs: [] });
   assert.equal(skiff.speed, '30 km/h');
   assert.equal(dayPhase(0.76).label, '🌇 DUSK');
@@ -246,4 +251,84 @@ test('mount/skiff gauge and day-night/weather name their system', () => {
   assert.deepEqual(weatherFor({ currentBiome: 'Glass Dunes', time: 0, dayTime: 0.68 }),
     ['clear', '☀ HOT', 'oasis refills']);
   assert.equal(weatherFor({ currentBiome: 'Mistmarsh', time: 0, dayTime: 0.5 })[0], 'mist');
+});
+
+test('hero memory read-out: hearts, tier progress, short names', () => {
+  const mira = { ...NPCS[0], memory: ['saved_skiff', 'lit_lanterns'] };
+  const warm = relationshipProgress(mira);
+  assert.equal(warm.score, 3);
+  assert.equal(warm.hearts, 2);
+  assert.equal(warm.tier, 'Warm');
+  assert.equal(warm.nextTier, 'Trusted ♥');
+  assert.equal(warm.pointsToNext, 2);
+  assert.ok(warm.frac > 0 && warm.frac < 1);
+  recordNpcMemory(mira, 'gave_fish');
+  const trusted = relationshipProgress(mira);
+  assert.equal(trusted.heartsText, '♥♥♥♡♡');
+  assert.equal(trusted.nextTier, 'Family ♥♥');
+  const family = relationshipProgress({ ...NPCS[0], memory: ['saved_skiff', 'gave_fish', 'lit_lanterns', 'kept_promise'] });
+  assert.equal(family.nextTier, null);
+  assert.equal(family.frac, 1);
+  assert.equal(shortName(NPCS[3]), 'Sora', 'never a truncated Elder');
+  assert.equal(shortName(NPCS[0]), 'Mira');
+  // the hero panel and board are big enough to read at thumbnail size
+  assert.ok(HUD_RECTS.dialogue.w >= 380 && HUD_RECTS.dialogue.h >= 540);
+  assert.ok(HUD_RECTS.memoryBoard.h >= 180);
+});
+
+test('every staged shot heroes NPC memory with speech and a board', () => {
+  const fakeState = () => ({
+    player: { x: 0, y: 0, facing: 1, mounted: false, sailing: false, hp: 100, stamina: 100,
+      coins: 0, shards: 0, inventory: {}, moving: false, walkPhase: 0 },
+    npcs: NPCS.map((n) => ({ ...n, memory: [] })),
+    lanterns: [{ lit: false }, { lit: false }, { lit: false }],
+    shrinesLit: [], questIndex: 0, questProgress: 0, dayTime: 0.5, time: 0,
+    nearNpc: null, showMap: false, showQuests: false, showTrade: false,
+    showMemoryBoard: false, toast: '', toastTimer: 0,
+    stag: { x: 0, y: 0 }, skiff: { x: 0, y: 0 },
+    enemies: [{ id: 'husk-1', x: 0, y: 0, homeX: 0, homeY: 0 }],
+  });
+  for (const shot of ['cover', 'mapquest', 'npcmemory', 'mount']) {
+    const state = applyStagedShot(fakeState(), shot);
+    const mira = state.npcs[0];
+    assert.ok(mira.memory.length >= 2, `${shot}: Mira remembers deeds`);
+    assert.ok(state.npcs.every((n) => n.memory.length >= 1), `${shot}: whole board alive`);
+    assert.ok(dialogueFor(mira, state.questIndex).length > 20, `${shot}: Mira has speech`);
+    if (shot === 'mapquest') assert.ok(state.showMap, 'map shot shows the world map');
+    else assert.ok(state.showMemoryBoard, `${shot}: memory board on screen`);
+    if (shot === 'cover' || shot === 'npcmemory') assert.equal(state.nearNpc, mira);
+    if (shot === 'npcmemory') assert.ok(state.showTrade, 'trade prices inside hero panel');
+    if (shot === 'mount') {
+      assert.equal(state.speechNpc.id, 'kael');
+      assert.ok(state.speechLines.join(' ').includes('Mira trusts you'));
+    }
+  }
+});
+test('v4 gauges: vital tiers, rarity pips, reward pill, ride pills', () => {
+  assert.deepEqual(vitalBarInfo(86, 100), { frac: 0.86, pct: 86, segments: 3, tier: 'ok' });
+  assert.equal(vitalBarInfo(40, 100).tier, 'low');
+  assert.equal(vitalBarInfo(20, 100).tier, 'critical');
+  assert.equal(vitalBarInfo(150, 100).frac, 1);
+  assert.deepEqual(['common', 'uncommon', 'rare', 'epic', 'legendary'].map((r) => RARITY_TIER[r]),
+    [1, 2, 3, 4, 5]);
+  for (const [, , rarity] of HOTBAR) assert.ok(RARITY_TIER[rarity] >= 1);
+  const pill = rewardPillText({ metres: 26, bearing: 'NW', rewardShort: '⛵ Skiff +15●', coins: 15 });
+  assert.match(pill, /26 m NW/);
+  assert.match(pill, /REWARD ⛵ Skiff/);
+  assert.match(pill, /\+15●/);
+  const foot = vehicleGaugeInfo({
+    player: { stamina: 74, maxStamina: 100, mounted: false, sailing: false },
+    npcs: [{ memory: ['gave_fish'] }],
+  });
+  assert.deepEqual(foot.rides.map((r) => [r.name, r.key, r.speed]),
+    [['STAG', 'R', '43 km/h'], ['SKIFF', 'B', '30 km/h']]);
+  const locked = vehicleGaugeInfo({
+    player: { stamina: 74, maxStamina: 100, mounted: false, sailing: false }, npcs: [],
+  });
+  assert.equal(locked.rides[1].speed, 'at pier');
+  // big-map sheet fully contains its bottom strips; hotbar clears dialogue
+  assert.ok(HUD_RECTS.bigMap.y + HUD_RECTS.bigMap.h <= HUD_RECTS.hotbar.y + 2);
+  assert.ok(HUD_RECTS.dialogue.y + HUD_RECTS.dialogue.h < HUD_RECTS.hotbar.y);
+  assert.ok(HUD_RECTS.mountGauge.y + HUD_RECTS.mountGauge.h < HUD_RECTS.memoryChip.y);
+  assert.ok(HUD_RECTS.questTracker.y + HUD_RECTS.questTracker.h <= HUD_RECTS.memoryBoard.y);
 });

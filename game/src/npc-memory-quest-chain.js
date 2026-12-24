@@ -83,9 +83,40 @@ export function relationshipTier(npc) {
   return npc.id === 'mira' ? 'Wary' : 'Neutral';
 }
 
+export function heartsCount(npc) {
+  return Math.max(0, Math.min(5, Math.ceil(relationshipScore(npc) / 2)));
+}
+
 export function heartsText(npc) {
-  const filled = Math.max(0, Math.min(5, Math.ceil(relationshipScore(npc) / 2)));
+  const filled = heartsCount(npc);
   return '♥'.repeat(filled) + '♡'.repeat(5 - filled);
+}
+
+// "Elder Sora" is Sora on every board and pill — never a truncated "Elder".
+export function shortName(npc) {
+  return npc.name.replace(/^Elder /, '').split(' ')[0];
+}
+
+// Hero-panel read-out: score, hearts, tier, and how far the next tier is,
+// so the big mood/hearts display always shows progress, not just a label.
+export const TIER_LADDER = [
+  { at: 1, tier: 'Grateful' }, { at: 3, tier: 'Warm' },
+  { at: 5, tier: 'Trusted ♥' }, { at: 7, tier: 'Family ♥♥' },
+];
+
+export function relationshipProgress(npc) {
+  const score = relationshipScore(npc);
+  const next = TIER_LADDER.find((step) => score < step.at) || null;
+  return {
+    score,
+    hearts: heartsCount(npc),
+    heartsText: heartsText(npc),
+    tier: relationshipTier(npc),
+    nextTier: next ? next.tier : null,
+    nextAt: next ? next.at : null,
+    pointsToNext: next ? next.at - score : 0,
+    frac: next ? Math.max(0, Math.min(1, score / next.at)) : 1,
+  };
 }
 
 export const FAVORITE_GIFTS = { mira: 'fish', bram: 'ore', wren: 'fish', sora: 'herb', kael: 'tonic' };

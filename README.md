@@ -16,7 +16,7 @@ coast **remember** everything you did for them.
 
 ![Lantern Harbor at dusk — Mira remembers who lit the lanterns](screenshots/1-cover-harbor-dusk.jpg)
 ![World map and quest log — the lantern road across five biomes](screenshots/2-map-quest-route.jpg)
-![Mira remembers: mood, memory badge and trade prices](screenshots/3-mira-remembers-trade.jpg)
+![Mira remembers: big mood, hearts, speech, deed cards and trade prices](screenshots/3-mira-remembers-trade.jpg)
 ![Riding the ember stag across the Glass Dunes](screenshots/4-stag-glass-dunes.jpg)
 
 ## How to play
@@ -64,19 +64,24 @@ your progress autosaves in the browser.
   foreground a pine branch with a hanging lantern frames the shot while
   the **sea leviathan's tail** breaches in the bay, splash rings and
   reflections spreading under its fluke.
-- **People who remember** — Mira the Ferrymaster, Bram the Smith, Wren the
-  Fisher, Elder Sora and Kael the Dune Guide each keep a weighted ledger of
-  your deeds. Hearts, mood tier (Wary → Grateful → Warm → Trusted ♥ →
-  Family ♥♥), greeting, favourite-gift premiums, trade prices and unlocked
-  perks all change because of what you actually did: saved the skiff, gave
-  silverfin, relit the lanterns, sold honest ore, fought beside them. Big
-  deeds spread as gossip, and the memory board (N) shows the whole coast's
-  hearts at once. Talking to someone shows a compact **deed strip** in the
-  dialogue: the last three things they remember and what each changed
-  (saved her skiff → ferry FREE, fed the harbor → gift, relit the lanterns
-  → prices −20%), readable at a glance without covering the world. The harbor has festival bunting, the dunes glass crystals,
-  the oasis palms, the marsh glow mushrooms, and dusk brings god-rays,
-  early stars and fireflies.
+- **People who remember — the hero system** — Mira the Ferrymaster, Bram
+  the Smith, Wren the Fisher, Elder Sora and Kael the Dune Guide each keep
+  a weighted ledger of your deeds, and the game shows it big. Stand beside
+  someone and a tall **NPC-memory panel** opens: a large MOOD pill
+  (Wary → Grateful → Warm → Trusted ♥ → Family ♥♥), five big hearts with
+  your deed-points and a progress bar to the next tier, a speech bubble
+  with what they actually say because of what you did, and stacked
+  **deed → consequence cards** at reading size (saved her skiff → ferry
+  FREE, fed the harbor → gift, relit the lanterns → prices −20%), with a
+  dashed slot waiting for your next kindness. Hearts ride on name pills
+  in the world, trade prices open inside the same panel (memory literally
+  sets the price: favourite-gift premiums, trusted-friend rates, a hurt
+  person's prices suffer), perks unlock at Trusted, big deeds spread as
+  gossip — Kael will tell you out loud that Mira trusts you — and the
+  **memory board** (N) shows the whole coast's hearts at once, the person
+  who remembers you most lit pink. The harbor has festival bunting, the
+  dunes glass crystals, the oasis palms, the marsh glow mushrooms, and
+  dusk brings god-rays, early stars and fireflies.
 - **A five-quest chain with named rewards** — relight 3 harbor lanterns
   (+20 coin, Mira trusts you), catch 2 silverfin and feed the harbor (skiff
   unlocked, +15), defeat 3 thorn sprites (road safe, +35), craft an EPIC
@@ -97,20 +102,26 @@ your progress autosaves in the browser.
   marsh, WebAudio sound, and an autosave that survives reloads. Rarity is
   named on every item (COMMON wood → RARE silverfin → EPIC tonic →
   LEGENDARY lantern oil, one table for pack, trade and crafting), the
-  hotbar header always shows the craft you can make and its cost
-  ("CRAFT C ready: Ember Tonic (2 herb + 1 wood) → EPIC"), and the top bar
+  hotbar header always shows the craft you can make with have/need per
+  ingredient ("CRAFT [C] READY: Tonic · herb 3/2✓ · wood 2/1✓ → EPIC",
+  ✗ marks what is missing), rarity reads as text + tier pips + colour
+  stripe (never colour alone), and the top bar
   names the day-night phase, weather and what it does (DUSK · CLEAR ·
   lanterns glow; DAY · RAIN · herbs regrow — rain really regrows herbs,
   dune heat really drains a galloping stag).
 
 - **Professional HUD, free centre frame** — one slim top bar (level/XP,
-  sleek HEALTH + STAMINA bars, place, sun/moon day dial, clock + weather,
-  coin/shards, travel mode), a round terrain minimap with compass ring, a
-  quest tracker with objective distance + bearing + reward + progress
-  segments, a rarity-glow inventory hotbar, an always-labelled NPC-memory
-  chip/board, and a slim mount gauge. Panels live on the edges only — the
-  centre belongs to the world and its characters, and tests prove the
-  panels never overlap.
+  wide HEALTH + STAMINA gauges with quarter ticks and value pills that
+  turn red when critical, place, sun/moon day dial, clock + weather,
+  coin/shards, travel mode), the tall NPC-memory hero panel on the left,
+  a round terrain minimap with compass ring over a quest tracker whose
+  distance/bearing + reward share one gold pill under readable chain
+  pips, and the memory board on the right, a rarity-glow inventory
+  hotbar along the bottom, and a mount gauge that shows both rides as
+  key/speed pills on foot and a big speed + stamina bar when riding. Every screenshot labels map, quest,
+  inventory, NPC memory, health and stamina; panels live on the edges
+  only — the centre belongs to Mira, you and the stag — and tests prove
+  the panels never overlap.
 
 ## Tests
 
@@ -118,12 +129,15 @@ your progress autosaves in the browser.
 node --test test/embervale.test.mjs
 ```
 
-16 tests: world shape, map systems, deterministic scatter, NPC memory
+19 tests: world shape, map systems, deterministic scatter, NPC memory
 (mood, badge, dialogue, prices, hearts/perks/gossip, deed→consequence
-cards), quest chain + per-step rewards, crafting, movement/sprint/mount/
-wading, health/tonic/XP, save round-trip, HUD panel geometry (no overlaps,
-centre frame free), quest-tracker distance/bearing/reward, rarity table +
-craft line, and mount/skiff gauge + day-night/weather effects.
+cards, hero hearts/tier-progress read-out), quest chain + per-step
+rewards, crafting, movement/sprint/mount/wading, health/tonic/XP, save
+round-trip, HUD panel geometry (no overlaps, centre frame free),
+quest-tracker distance/bearing/reward, rarity table + craft line,
+mount/skiff gauge + day-night/weather effects, v4 gauge tiers / rarity
+pips / reward pill / ride pills, and every staged screenshot heroing
+NPC memory with speech and a live board.
 
 ## Entry
 

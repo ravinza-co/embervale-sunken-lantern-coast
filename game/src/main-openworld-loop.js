@@ -5,11 +5,11 @@ import {
   FISHING_SPOTS, HARBOR_LANTERNS, SHRINES, WORLD, clamp, distance,
   enemySpawns, gatherNodes, scatterWorld, sunShards,
 } from './world-map-biomes-landmarks.js';
-import { NPCS, QUESTS, RECIPES, canCraft, craftItem, npcMood, recordNpcMemory, spreadGossip, tradePrice } from './npc-memory-quest-chain.js';
+import { NPCS, QUESTS, RECIPES, canCraft, craftItem, heartsText, npcMood, recordNpcMemory, shortName, spreadGossip, tradePrice } from './npc-memory-quest-chain.js';
 import { applySave, createPlayer, damagePlayer, gainXp, healPlayer, movePlayer, serializeSave, useTonic } from './player-health-stamina-mount.js';
 import {
   drawCharacter, drawDayWeather, drawEmberStag, drawEnemy, drawGround,
-  drawScenery, drawSkiff, labelPill,
+  drawScenery, drawSkiff, labelPill, roundRect,
 } from './render-painted-world.js';
 import { drawHud } from './hud-minimap-quest-inventory.js';
 import { drawForegroundDepth } from './spectacle-bunting-palms-godrays.js';
@@ -33,7 +33,8 @@ export function createState() {
     questIndex: 0, questProgress: 0, bellRung: false,
     dayTime: 0.34, time: 0, weather: 'clear', weatherLabel: '✨ CLEAR', weatherEffect: 'road clear', rainTimer: 0,
     clockLabel: '', currentBiome: 'Lantern Harbor',
-    nearNpc: null, showMap: false, showQuests: false, showTrade: false, showMemoryBoard: false,
+    nearNpc: null, speechNpc: null, speechLines: null,
+    showMap: false, showQuests: false, showTrade: false, showMemoryBoard: false,
     toast: '🏮 Welcome to Embervale — light the harbor lanterns (E)', toastTimer: 6,
     savedLabel: 'autosave on', staged: null, particles: [],
   };
@@ -320,6 +321,22 @@ function update(dt) {
   for (const pt of state.particles) { pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 160 * dt; }
 }
 
+// In-world speech bubble (staged scenes): a person's memory, said out loud
+// over their head, clear of every HUD panel.
+function drawSpeechBubble(ctx, x, y, lines) {
+  ctx.font = 'italic 700 15px system-ui';
+  const w = Math.max(...lines.map((line) => ctx.measureText(line).width)) + 30;
+  const h = lines.length * 20 + 18;
+  ctx.fillStyle = 'rgba(255,241,214,.97)';
+  roundRect(ctx, x - w / 2, y - h, w, h, 13); ctx.fill();
+  ctx.strokeStyle = 'rgba(157,44,92,.65)'; ctx.lineWidth = 1.8; ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x - 9, y - 2); ctx.lineTo(x + 2, y + 14); ctx.lineTo(x + 13, y - 2);
+  ctx.closePath(); ctx.fillStyle = 'rgba(255,241,214,.97)'; ctx.fill();
+  ctx.fillStyle = '#1c2430'; ctx.textAlign = 'center';
+  lines.forEach((line, i) => ctx.fillText(line, x, y - h + 26 + i * 20));
+}
+
 function camera() {
   return {
     x: clamp(state.player.x - 640, 0, WORLD.width - 1280),
@@ -367,13 +384,18 @@ function render() {
       // pill, so the sunset harbour stays the hero. In play, nearby
       // people are labelled (variant C distance rule).
       const labelled = distance(p, npc) < 620
-        && (!state.staged || npc === state.nearNpc || /Warm|Trusted|Family/.test(npc.mood));
+        && (!state.staged || npc === state.nearNpc || npc === state.speechNpc || /Warm|Trusted|Family/.test(npc.mood));
       if (labelled) {
         // full name for the person you are with, short label for bystanders
+        // hearts ride on the name pill: memory is visible in the world,
+        // not only inside panels
         const label = state.nearNpc === npc
-          ? `${npc.name} · ${npc.mood}`
-          : `${npc.name.split(' ')[0]} · ${npc.mood}`;
+          ? `${shortName(npc)} · ${npc.mood} ${heartsText(npc)}`
+          : `${shortName(npc)} · ${npc.mood}${npc.memory.length ? ' ' + heartsText(npc) : ''}`;
         labelPill(ctx, npc.x - cam.x, npc.y - cam.y - (state.nearNpc === npc ? 116 : 148), label, npc.mood.includes('Trusted') ? '#8ff0b3' : '#fff');
+        if (state.speechNpc === npc && state.speechLines) {
+          drawSpeechBubble(ctx, npc.x - cam.x + 36, npc.y - cam.y - 168, state.speechLines);
+        }
       }
     } });
   }
