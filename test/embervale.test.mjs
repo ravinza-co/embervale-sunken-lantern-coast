@@ -8,16 +8,20 @@ import {
   isWater, routeDistanceMetres, scatterWorld, sunShards, totalRouteMetres,
 } from '../game/src/world-map-biomes-landmarks.js';
 import {
-  NPCS, QUESTS, RECIPES, canCraft, craftItem, deedCard, dialogueFor,
-  gossipLine, heartsText, memoryBadge, npcMood, priceReason,
-  recordNpcMemory, relationshipScore,
+  ITEM_RARITY, NPCS, QUESTS, RECIPES, canCraft, craftItem, craftNeedsText,
+  deedCard, dialogueFor, gossipLine, heartsText, memoryBadge, npcMood,
+  priceReason, recordNpcMemory, relationshipScore,
   spreadGossip, tradePrice, unlockedPerks,
 } from '../game/src/npc-memory-quest-chain.js';
+import { dayPhase, weatherFor } from '../game/src/sound-daycycle-weather.js';
 import {
   applySave, createPlayer, damagePlayer, gainXp, healPlayer, movePlayer,
   serializeSave, useTonic,
 } from '../game/src/player-health-stamina-mount.js';
-import { HOTBAR, HUD_RECTS, questTrackerInfo } from '../game/src/hud-minimap-quest-inventory.js';
+import {
+  HOTBAR, HUD_RECTS, craftLineInfo, questChainInfo, questTrackerInfo,
+  vehicleGaugeInfo,
+} from '../game/src/hud-minimap-quest-inventory.js';
 
 test('world is one crossable coast with five biomes and a route', () => {
   assert.equal(BIOMES.length, 5);
@@ -200,4 +204,46 @@ test('deed timeline cards name a consequence, gossip reacts', () => {
   assert.match(gossipLine(kael, NPCS[0]), /Mira trusts you/);
   const hurt = { ...NPCS[1], memory: ['stole'] };
   assert.match(gossipLine(hurt), /remember a theft/);
+});
+
+test('quest chain rewards are coin + XP + a named prize, shown per step', () => {
+  assert.ok(QUESTS.every((q) => q.coins > 0 && q.xp > 0 && q.rewardToken.length > 3));
+  const chain = questChainInfo({ questIndex: 2 });
+  assert.deepEqual(chain.map((c) => c.status), ['done', 'done', 'active', 'locked', 'locked']);
+  assert.match(chain[1].rewardToken, /skiff/);
+  assert.equal(chain[4].coins, 60);
+});
+
+test('inventory rarity is one table; crafting line names cost and rarity', () => {
+  for (const [key, , rarity] of HOTBAR) assert.equal(ITEM_RARITY[key], rarity);
+  assert.equal(RECIPES.find((r) => r.id === 'tonic').rarity, 'epic');
+  assert.equal(RECIPES.find((r) => r.id === 'lantern-oil').rarity, 'legendary');
+  assert.equal(craftNeedsText(RECIPES[0]), '2 herb + 1 wood');
+  const ready = craftLineInfo({ herb: 3, wood: 2, ore: 0, fish: 0 });
+  assert.equal(ready.ready, true);
+  assert.match(ready.text, /CRAFT C ready: Ember Tonic \(2 herb \+ 1 wood\) → EPIC/);
+  const short = craftLineInfo({ herb: 0, wood: 0, ore: 0, fish: 0 });
+  assert.equal(short.ready, false);
+  assert.match(short.text, /needs 2 herb/);
+});
+
+test('mount/skiff gauge and day-night/weather name their system', () => {
+  const base = { stamina: 58, maxStamina: 100, mounted: false, sailing: false };
+  const foot = vehicleGaugeInfo({ player: base, npcs: [{ memory: ['gave_fish'] }] });
+  assert.equal(foot.mode, 'foot');
+  assert.match(foot.title, /STAG R 43km\/h/);
+  assert.match(foot.title, /SKIFF B 30km\/h/);
+  assert.equal(foot.barLabel, 'TRAVEL STAMINA');
+  const stag = vehicleGaugeInfo({ player: { ...base, mounted: true }, npcs: [] });
+  assert.equal(stag.speed, '43 km/h');
+  assert.equal(stag.barLabel, 'STAG STAMINA');
+  const skiff = vehicleGaugeInfo({ player: { ...base, sailing: true }, npcs: [] });
+  assert.equal(skiff.speed, '30 km/h');
+  assert.equal(dayPhase(0.76).label, '🌇 DUSK');
+  assert.equal(dayPhase(0.9).effect, 'wisps wake');
+  assert.deepEqual(weatherFor({ currentBiome: 'Ember Pinewood', time: 56, dayTime: 0.3 }),
+    ['rain', '🌧 RAIN', 'herbs regrow']);
+  assert.deepEqual(weatherFor({ currentBiome: 'Glass Dunes', time: 0, dayTime: 0.68 }),
+    ['clear', '☀ HOT', 'oasis refills']);
+  assert.equal(weatherFor({ currentBiome: 'Mistmarsh', time: 0, dayTime: 0.5 })[0], 'mist');
 });

@@ -56,7 +56,14 @@ your progress autosaves in the browser.
   water, lantern and lighthouse reflections, moored boats, festival
   bunting and fireflies, with a bigger cast in the foreground.
   Landmarks are signed in the world: Widow Lighthouse, Pinegate Camp, the
-  Sunken Crown Bell, Glass Oasis, Dune Arch, Mistmarsh Dock.
+  Sunken Crown Bell, Glass Oasis, Dune Arch, Mistmarsh Dock. Three depth
+  planes in every frame: the **lantern whale** crosses low over the
+  rooftops at dusk, lanterns strung along its belly, in front of the
+  ridges and the dense lit harbour-town skyline; festival sky-lanterns
+  rise over the harbour and streak the sunset water; and in the
+  foreground a pine branch with a hanging lantern frames the shot while
+  the **sea leviathan's tail** breaches in the bay, splash rings and
+  reflections spreading under its fluke.
 - **People who remember** — Mira the Ferrymaster, Bram the Smith, Wren the
   Fisher, Elder Sora and Kael the Dune Guide each keep a weighted ledger of
   your deeds. Hearts, mood tier (Wary → Grateful → Warm → Trusted ♥ →
@@ -70,19 +77,31 @@ your progress autosaves in the browser.
   → prices −20%), readable at a glance without covering the world. The harbor has festival bunting, the dunes glass crystals,
   the oasis palms, the marsh glow mushrooms, and dusk brings god-rays,
   early stars and fireflies.
-- **A five-quest chain** — relight 3 harbor lanterns, catch 2 silverfin and
-  feed the harbor, defeat 3 thorn sprites, craft an ember tonic, then cross
-  the coast and ring the Sunken Crown bell. Quest banner, quest log and a
-  pulsing map marker always show the task.
+- **A five-quest chain with named rewards** — relight 3 harbor lanterns
+  (+20 coin, Mira trusts you), catch 2 silverfin and feed the harbor (skiff
+  unlocked, +15), defeat 3 thorn sprites (road safe, +35), craft an EPIC
+  ember tonic (+10), then cross the coast and ring the Sunken Crown bell
+  (+60, the coast remembers). Every step pays coin + XP; the quest tracker
+  shows chain pips (1✓ 2▶ 3○ 4○ 5○) and a 🎁 REWARD line, the big map's
+  quest log prices every step, and its chain strip reads the whole route.
 - **Cross it three ways** — on foot with sprint and stamina, galloping on
-  the ember stag (ember mane, saddle lantern, antlers), or sailing Mira's
-  skiff across sea and marsh water once she trusts you.
+  the ember stag at 43 km/h (ember mane, saddle lantern, antlers), or
+  sailing Mira's skiff at 30 km/h across sea and marsh water once she
+  trusts you. The stag/skiff travel gauge is always on screen: speed and
+  stamina while riding or sailing, both rides and their keys on foot.
 - **Systems everywhere, labelled** — health / stamina / XP bars, inventory
   hotbar with drawn item icons, 12 sun shards, 5 fast-travel shrines,
   fishing spots, herb/ore/wood gathering, crafting recipes, memory-priced
   trading, thorn sprites, dune husks and marsh wisps with health bars,
   a day cycle with dawn/dusk/night, rain in the pinewood and mist in the
-  marsh, WebAudio sound, and an autosave that survives reloads.
+  marsh, WebAudio sound, and an autosave that survives reloads. Rarity is
+  named on every item (COMMON wood → RARE silverfin → EPIC tonic →
+  LEGENDARY lantern oil, one table for pack, trade and crafting), the
+  hotbar header always shows the craft you can make and its cost
+  ("CRAFT C ready: Ember Tonic (2 herb + 1 wood) → EPIC"), and the top bar
+  names the day-night phase, weather and what it does (DUSK · CLEAR ·
+  lanterns glow; DAY · RAIN · herbs regrow — rain really regrows herbs,
+  dune heat really drains a galloping stag).
 
 - **Professional HUD, free centre frame** — one slim top bar (level/XP,
   sleek HEALTH + STAMINA bars, place, sun/moon day dial, clock + weather,
@@ -99,11 +118,12 @@ your progress autosaves in the browser.
 node --test test/embervale.test.mjs
 ```
 
-13 tests: world shape, map systems, deterministic scatter, NPC memory
+16 tests: world shape, map systems, deterministic scatter, NPC memory
 (mood, badge, dialogue, prices, hearts/perks/gossip, deed→consequence
-cards), quest chain, crafting, movement/sprint/mount/wading, health/tonic/
-XP, save round-trip, HUD panel geometry (no overlaps, centre frame free)
-and quest-tracker distance/bearing/reward.
+cards), quest chain + per-step rewards, crafting, movement/sprint/mount/
+wading, health/tonic/XP, save round-trip, HUD panel geometry (no overlaps,
+centre frame free), quest-tracker distance/bearing/reward, rarity table +
+craft line, and mount/skiff gauge + day-night/weather effects.
 
 ## Entry
 

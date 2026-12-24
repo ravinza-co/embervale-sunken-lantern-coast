@@ -12,6 +12,7 @@ import {
   drawScenery, drawSkiff, labelPill,
 } from './render-painted-world.js';
 import { drawHud } from './hud-minimap-quest-inventory.js';
+import { drawForegroundDepth } from './spectacle-bunting-palms-godrays.js';
 import { clockLabel, sfx, weatherFor } from './sound-daycycle-weather.js';
 import { applyStagedShot } from './staged-screenshot-scenes.js';
 
@@ -30,7 +31,7 @@ export function createState() {
     stag: { x: 700, y: 2100 },
     skiff: { x: 390, y: 2190 },
     questIndex: 0, questProgress: 0, bellRung: false,
-    dayTime: 0.34, time: 0, weather: 'clear', weatherLabel: '✨ clear',
+    dayTime: 0.34, time: 0, weather: 'clear', weatherLabel: '✨ CLEAR', weatherEffect: 'road clear', rainTimer: 0,
     clockLabel: '', currentBiome: 'Lantern Harbor',
     nearNpc: null, showMap: false, showQuests: false, showTrade: false, showMemoryBoard: false,
     toast: '🏮 Welcome to Embervale — light the harbor lanterns (E)', toastTimer: 6,
@@ -73,9 +74,9 @@ function completeQuestIfReady() {
   const q = QUESTS[state.questIndex];
   if (!q || state.questProgress < q.target) return;
   state.questIndex += 1; state.questProgress = 0;
-  gainXp(state.player, 40); sfx.quest();
+  state.player.coins += q.coins; gainXp(state.player, q.xp); sfx.quest();
   const next = QUESTS[state.questIndex];
-  toast(`♥ QUEST COMPLETE: ${q.title} — ${q.reward}${next ? ` · Next: ${next.title}` : ' · The coast is lit!'}`, 6);
+  toast(`♥ QUEST COMPLETE: ${q.title} — 🎁 ${q.reward} · +${q.coins} coin · +${q.xp} XP${next ? ` · Next: ${next.title}` : ' · The coast is lit!'}`, 6);
   autosave();
 }
 
@@ -186,7 +187,7 @@ function craft() {
   if (recipe.id === 'tonic' && QUESTS[state.questIndex]?.id === 'tonic') {
     state.questProgress = 1; completeQuestIfReady();
   }
-  toast(`${recipe.icon} Crafted ${recipe.name} — ${recipe.effect}`, 3.5); autosave();
+  toast(`${recipe.icon} Crafted ${recipe.name} (${recipe.rarity.toUpperCase()}) — ${recipe.effect}`, 3.5); autosave();
 }
 
 function tradeSellBest() {
@@ -251,7 +252,7 @@ function update(dt) {
   state.time += dt;
   if (!state.staged) state.dayTime = (state.dayTime + dt / 240) % 1;
   state.clockLabel = clockLabel(state.dayTime);
-  [state.weather, state.weatherLabel] = weatherFor(state);
+  [state.weather, state.weatherLabel, state.weatherEffect] = weatherFor(state);
   state.toastTimer = Math.max(0, state.toastTimer - dt);
 
   const input = {
@@ -259,7 +260,22 @@ function update(dt) {
     up: keys.KeyW || keys.ArrowUp, down: keys.KeyS || keys.ArrowDown,
     sprint: keys.ShiftLeft || keys.ShiftRight,
   };
-  if (!state.staged) movePlayer(state.player, input, dt);
+  if (!state.staged) {
+    movePlayer(state.player, input, dt);
+    // weather is a system, not just a sky: pinewood rain regrows ember
+    // herbs, dune heat drains a galloping stag's stamina faster
+    if (state.weather === 'rain') {
+      state.rainTimer += dt;
+      if (state.rainTimer > 20) {
+        state.rainTimer = 0;
+        const herb = state.nodes.find((n) => n.kind === 'herb' && n.taken);
+        if (herb) herb.taken = false;
+      }
+    }
+    if (state.weatherLabel.includes('HOT') && state.player.mounted && state.player.moving) {
+      state.player.stamina = Math.max(0, state.player.stamina - 3 * dt);
+    }
+  }
   if (state.player.mounted) { state.stag.x = state.player.x; state.stag.y = state.player.y; }
   if (state.player.sailing) { state.skiff.x = state.player.x; state.skiff.y = state.player.y; }
 
@@ -344,7 +360,7 @@ function render() {
     actors.push({ y: npc.y, draw: () => {
       drawCharacter(ctx, npc.x - cam.x, npc.y - cam.y, {
         color: npc.color, hat: npc.hat, facing: p.x >= npc.x ? 1 : -1,
-        walkPhase: state.time * 2 + npc.x, moving: false, scale: 1.34,
+        walkPhase: state.time * 2 + npc.x, moving: false, scale: state.nearNpc === npc ? 1.48 : 1.34,
       });
       // Vista rule (variant A): in staged scenes only the person in
       // conversation — or one who truly remembers you — carries a name
@@ -374,9 +390,9 @@ function render() {
     } else {
       drawCharacter(ctx, p.x - cam.x, p.y - cam.y, {
         color: '#2e8fb8', hat: '#173f5f', facing: p.facing, walkPhase: p.walkPhase,
-        moving: p.moving, scale: 1.42, lantern: true, sword: true, hurt: p.hurtTimer > 0,
+        moving: p.moving, scale: 1.52, lantern: true, sword: true, hurt: p.hurtTimer > 0,
       });
-      labelPill(ctx, p.x - cam.x, p.y - cam.y - 128, 'YOU · Lv ' + p.level, '#ffe45e');
+      labelPill(ctx, p.x - cam.x, p.y - cam.y - 140, 'YOU · Lv ' + p.level, '#ffe45e');
       if (p.attackTimer > 0.18) {
         ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 7; ctx.lineCap = 'round';
         ctx.beginPath();
@@ -393,6 +409,9 @@ function render() {
   }
   ctx.globalAlpha = 1;
 
+  // foreground depth plane (leviathan tail, pine-branch frame) in front of
+  // the cast, behind the HUD — labels always land on top, never overlapped
+  drawForegroundDepth(ctx, state, cam);
   drawDayWeather(ctx, state);
   drawHud(ctx, state);
 }

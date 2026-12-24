@@ -4,7 +4,7 @@
 import { BIOMES, LANDMARKS, LANTERN_ROAD, WORLD, biomeAt } from './world-map-biomes-landmarks.js';
 import {
   drawBiomeGroundTexture, drawDuskGodRaysStarsMotes, drawLandmarkSpectacle,
-  drawVistaBackdrop, drawWaterSparkleFoamReflections,
+  drawLanternWhale, drawVistaBackdrop, drawWaterSparkleFoamReflections,
 } from './spectacle-bunting-palms-godrays.js';
 
 export function roundRect(ctx, x, y, w, h, r) {
@@ -128,6 +128,9 @@ export function drawScenery(ctx, state, cam) {
   // scatter near the horizon line shrinks and fades into the vista ridges
   // (depthFade in each painter); houses stay full-size as a town skyline
   items.filter((i) => i.y - cam.y > 96 && i.y - cam.y < 900).sort((a, b) => a.y - b.y).forEach((i) => i.draw());
+  // the lantern whale crosses low over the rooftops: in front of ridges,
+  // town and houses, behind the cast, their name pills and every label
+  drawLanternWhale(ctx, state, cam);
   drawLandmarkSpectacle(ctx, state, cam);
   drawNodesShardsShrines(ctx, state, cam); // labels over bunting, never under it
   drawLandmarkSigns(ctx, state, cam);
@@ -605,7 +608,7 @@ export function drawDayWeather(ctx, state) {
   const day = state.dayTime; // 0 dawn, .5 noon, 1 midnight-ish
   const dusk = Math.max(0, 1 - Math.abs(day - 0.78) * 4);
   const night = Math.max(0, (day - 0.82) * 4) + Math.max(0, (0.08 - day) * 6);
-  if (dusk > 0) { ctx.fillStyle = `rgba(255,122,61,${0.20 * dusk})`; ctx.fillRect(0, 0, 1280, 720); }
+  if (dusk > 0) { ctx.fillStyle = `rgba(255,122,61,${0.13 * dusk})`; ctx.fillRect(0, 0, 1280, 720); }
   if (night > 0) { ctx.fillStyle = `rgba(10,18,48,${Math.min(0.42, night * 0.4)})`; ctx.fillRect(0, 0, 1280, 720); }
   if (state.weather === 'rain') {
     ctx.strokeStyle = 'rgba(180,225,255,.65)'; ctx.lineWidth = 2;

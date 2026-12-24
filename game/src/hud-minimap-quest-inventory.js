@@ -16,8 +16,9 @@ import {
   routeDistanceMetres, totalRouteMetres,
 } from './world-map-biomes-landmarks.js';
 import {
-  QUESTS, RECIPES, canCraft, deedCard, dialogueFor, gossipLine, heartsText,
-  memoryBadge, priceReason, relationshipScore, tradePrice, unlockedPerks,
+  ITEM_RARITY, QUESTS, RECIPES, canCraft, craftNeedsText, deedCard, dialogueFor,
+  gossipLine, heartsText, memoryBadge, priceReason, relationshipScore,
+  tradePrice, unlockedPerks,
 } from './npc-memory-quest-chain.js';
 import { roundRect } from './render-painted-world.js';
 
@@ -34,7 +35,7 @@ export const HUD_RECTS = {
   trade: { x: 16, y: 64, w: 268, h: 262 },
   dialogue: { x: 16, y: 432, w: 566, h: 196 },
   controls: { x: 16, y: 664, w: 356, h: 44 },
-  hotbar: { x: 404, y: 634, w: 472, h: 74 },
+  hotbar: { x: 404, y: 628, w: 472, h: 80 },
   mountGauge: { x: 1004, y: 576, w: 260, h: 50 },
   memoryChip: { x: 1004, y: 630, w: 260, h: 40 },
   bigMap: { x: 20, y: 100, w: 1240, h: 522 },
@@ -91,7 +92,7 @@ export function drawHud(ctx, state) {
   if (state.showMemoryBoard) drawMemoryBoard(ctx, state);
   else if (state.showQuests) drawQuestLog(ctx, state);
   else drawMemoryChip(ctx, state);
-  if (state.player.mounted || state.player.sailing) drawVehicleGauge(ctx, state);
+  drawVehicleGauge(ctx, state); // stag + skiff travel is always labelled
   if (state.showTrade && state.nearNpc) drawTradePanel(ctx, state, state.nearNpc);
   if (state.nearNpc) drawNpcDialogue(ctx, state, state.nearNpc);
   else if (!state.showTrade) drawControlsHint(ctx, state);
@@ -119,7 +120,14 @@ function drawTopBar(ctx, state) {
   // place + day/night dial + weather
   text(ctx, state.currentBiome || 'Lantern Harbor', 496, 21, '900 14px system-ui', '#fff');
   drawDayDial(ctx, 512, 38, state.dayTime);
-  text(ctx, `${state.clockLabel} · ${state.weatherLabel}`, 532, 42, 'bold 12px system-ui', '#cbd5e1');
+  // day-night phase + weather + what it does, shrunk to fit before the purse
+  const skyLine = `${state.clockLabel} · ${state.weatherLabel}${state.weatherEffect ? ' · ' + state.weatherEffect : ''}`;
+  let skySize = 12;
+  ctx.font = `900 ${skySize}px system-ui`;
+  while (ctx.measureText(skyLine).width > 262 && skySize > 9.5) {
+    skySize -= 0.5; ctx.font = `900 ${skySize}px system-ui`;
+  }
+  text(ctx, skyLine, 532, 42, `900 ${skySize}px system-ui`, '#ffe9a8');
   // purse
   text(ctx, `● ${p.coins} coin`, 806, 30, '900 15px system-ui', '#ffe45e');
   text(ctx, `★ ${p.shards}/12 shards`, 896, 30, '900 15px system-ui', '#ffe45e');
@@ -400,38 +408,61 @@ export function questTrackerInfo(state) {
     progress: Math.min(state.questProgress, q.target),
     target: q.target,
     reward: q.reward,
+    coins: q.coins,
+    chain: questChainInfo(state),
     metres: target ? routeDistanceMetres(state.player, target) : null,
     bearing: target ? compassBearingLabel(state.player, target) : null,
   };
 }
 
+// The whole chain at a glance: done / active / locked, with each reward.
+export function questChainInfo(state) {
+  return QUESTS.map((q, i) => ({
+    n: i + 1,
+    id: q.id,
+    status: i < state.questIndex ? 'done' : i === state.questIndex ? 'active' : 'locked',
+    coins: q.coins,
+    rewardShort: q.rewardShort,
+    rewardToken: q.rewardToken,
+  }));
+}
+
 function drawQuestTracker(ctx, state) {
   const r = HUD_RECTS.questTracker, info = questTrackerInfo(state);
   panel(ctx, r, 0.9);
-  const short = { lanterns: 'RELIGHT LANTERNS', silverfin: 'FEED HARBOR', thorns: 'THORN SPRITES', tonic: 'EMBER TONIC', bell: 'CROWN BELL' };
+  const short = { lanterns: 'LANTERNS', silverfin: 'FEED HARBOR', thorns: 'THORNS', tonic: 'EMBER TONIC', bell: 'CROWN BELL' };
   text(ctx, `📜 QUEST ${info.done ? '' : info.step + ' · '}${info.done ? info.title.toUpperCase() : short[QUESTS[state.questIndex].id]}`,
-    r.x + 14, r.y + 24, '900 12.5px system-ui', GOLD);
+    r.x + 14, r.y + 23, '900 12px system-ui', GOLD);
+  // quest-chain pips: 1✓ 2▶ 3○ 4○ 5○ — where you are in the five
+  questChainInfo(state).forEach((step, i) => {
+    const cx = r.x + r.w - 62 + i * 13, cy = r.y + 18;
+    ctx.fillStyle = step.status === 'done' ? '#57d977' : step.status === 'active' ? GOLD : 'rgba(255,255,255,.16)';
+    ctx.beginPath(); ctx.arc(cx, cy, 6.2, 0, 6.29); ctx.fill();
+    text(ctx, step.status === 'done' ? '✓' : `${step.n}`, cx, cy + 3.5,
+      '900 9px system-ui', step.status === 'locked' ? '#94a3b8' : '#0b1220', 'center');
+  });
   if (info.done) {
     text(ctx, 'Free roam: shards, shrines, fishing, trading', r.x + 14, r.y + 48, 'bold 12.5px system-ui', '#fff');
+    text(ctx, '🎁 REWARD claimed: the coast remembers you', r.x + 14, r.y + 72, '900 11.5px system-ui', '#9be7ff');
     return;
   }
   wrapLines(ctx, info.detail, '600 12.5px system-ui', r.w - 28, 2)
-    .forEach((line, i) => text(ctx, line, r.x + 14, r.y + 45 + i * 16, '600 12.5px system-ui', '#f1f5f9'));
+    .forEach((line, i) => text(ctx, line, r.x + 14, r.y + 43 + i * 15, '600 12.5px system-ui', '#f1f5f9'));
   const dist = info.metres === null ? '' : `◆ ${info.metres} m ${info.bearing}  `;
-  const rewardLine = `${dist}🎁 ${info.reward}`;
+  const rewardLine = `${dist}🎁 REWARD ${info.reward}`;
   let rewardSize = 11.5;
   ctx.font = `900 ${rewardSize}px system-ui`;
-  while (ctx.measureText(rewardLine).width > r.w - 28 && rewardSize > 9) {
+  while (ctx.measureText(rewardLine).width > r.w - 28 && rewardSize > 8.5) {
     rewardSize -= 0.5; ctx.font = `900 ${rewardSize}px system-ui`;
   }
   text(ctx, rewardLine, r.x + 14, r.y + 82, `900 ${rewardSize}px system-ui`, '#9be7ff');
-  // progress segments
-  const segW = (r.w - 28 - (info.target - 1) * 5) / info.target;
+  // progress segments + count
+  const segW = (r.w - 66 - (info.target - 1) * 5) / info.target;
   for (let i = 0; i < info.target; i++) {
     ctx.fillStyle = i < info.progress ? '#57d977' : 'rgba(255,255,255,.18)';
     roundRect(ctx, r.x + 14 + i * (segW + 5), r.y + 90, segW, 7, 3.5); ctx.fill();
   }
-  text(ctx, `${info.progress}/${info.target}`, r.x + r.w - 14, r.y + 24, '900 13px system-ui', '#8ff0b3', 'right');
+  text(ctx, `${info.progress}/${info.target}`, r.x + r.w - 14, r.y + 97, '900 12px system-ui', '#8ff0b3', 'right');
 }
 
 // --- Inventory hotbar with rarity glows ---
@@ -442,18 +473,34 @@ export const HOTBAR = [
   ['trail-cake', 'Cake', 'uncommon', '#ff8fab'],
 ];
 
+// Crafting read-out for the hotbar header, exported for tests: the first
+// recipe you can make right now (cost -> rarity), or what the tonic needs.
+export function craftLineInfo(inventory) {
+  const ready = RECIPES.find((rec) => canCraft(inventory, rec));
+  const rec = ready || RECIPES[0];
+  return {
+    ready: Boolean(ready),
+    recipe: rec,
+    text: ready
+      ? `🔨 CRAFT C ready: ${rec.name} (${craftNeedsText(rec)}) → ${rec.rarity.toUpperCase()}`
+      : `🔨 CRAFT C: ${rec.name} needs ${craftNeedsText(rec)} → ${rec.rarity.toUpperCase()}`,
+  };
+}
+
 function drawInventoryHotbar(ctx, state) {
   const r = HUD_RECTS.hotbar;
   panel(ctx, r, 0.9, 16);
   text(ctx, '🎒 INVENTORY', r.x + 14, r.y + 17, '900 10.5px system-ui', GOLD);
-  text(ctx, 'H tonic · C craft', r.x + r.w - 14, r.y + 17, 'bold 10.5px system-ui', '#94a3b8', 'right');
+  const craft = craftLineInfo(state.player.inventory);
+  text(ctx, craft.text, r.x + r.w - 14, r.y + 17, '900 10.5px system-ui',
+    craft.ready ? '#8ff0b3' : '#94a3b8', 'right');
   const slot = 60, gap = 6, x0 = r.x + (r.w - (HOTBAR.length * slot + (HOTBAR.length - 1) * gap)) / 2, y = r.y + 22;
   HOTBAR.forEach(([key, name, rarity, color], i) => {
     const sx = x0 + i * (slot + gap), count = state.player.inventory[key] || 0;
     ctx.save();
     if (count > 0) { ctx.shadowColor = color; ctx.shadowBlur = rarity === 'legendary' || rarity === 'epic' ? 13 : 7; }
     ctx.fillStyle = count > 0 ? 'rgba(255,255,255,.10)' : 'rgba(255,255,255,.04)';
-    roundRect(ctx, sx, y, slot, 46, 10); ctx.fill();
+    roundRect(ctx, sx, y, slot, 52, 10); ctx.fill();
     ctx.strokeStyle = count > 0 ? color : 'rgba(148,163,184,.4)';
     ctx.lineWidth = rarity === 'legendary' ? 2.4 : 1.8; ctx.stroke();
     ctx.restore();
@@ -465,7 +512,10 @@ function drawInventoryHotbar(ctx, state) {
     ctx.beginPath(); ctx.arc(sx + slot - 9, y + 9, 10, 0, 6.29); ctx.fill();
     ctx.strokeStyle = 'rgba(8,14,24,.9)'; ctx.lineWidth = 1.6; ctx.stroke();
     text(ctx, `${count}`, sx + slot - 9, y + 13, '900 11.5px system-ui', '#0b1220', 'center');
-    text(ctx, name, sx + slot / 2, y + 41, '900 10px system-ui', count > 0 ? '#fff' : '#94a3b8', 'center');
+    text(ctx, name, sx + slot / 2, y + 40, '900 10px system-ui', count > 0 ? '#fff' : '#94a3b8', 'center');
+    // rarity named, not just coloured: COMMON..LEGENDARY under every item
+    text(ctx, rarity.toUpperCase(), sx + slot / 2, y + 50, '900 7.5px system-ui',
+      count > 0 ? color : '#64748b', 'center');
   });
 }
 
@@ -516,15 +566,28 @@ export function drawItemIcon(ctx, key, x, y) {
   ctx.restore();
 }
 
-// Slim mount / skiff gauge, bottom-right above the memory chip.
+// Mount / skiff travel gauge, always on screen: riding and sailing show
+// speed + stamina; on foot it advertises both rides and their keys, so
+// the three ways across the coast are never hidden. Speeds mirror
+// movePlayer (stag 430, skiff 300 world units/s).
+export function vehicleGaugeInfo(state) {
+  const p = state.player;
+  const skiffUnlocked = Boolean(state.npcs?.[0]?.memory?.includes('gave_fish'));
+  if (p.mounted) return { mode: 'stag', title: '🦌 EMBER STAG · R', speed: '43 km/h', barLabel: 'STAG STAMINA', value: p.stamina, max: p.maxStamina };
+  if (p.sailing) return { mode: 'skiff', title: '⛵ MIRA’S SKIFF · B', speed: '30 km/h', barLabel: 'SAIL STAMINA', value: p.stamina, max: p.maxStamina };
+  return {
+    mode: 'foot',
+    title: skiffUnlocked ? '🦌 STAG R 43km/h · ⛵ SKIFF B 30km/h' : '🦌 STAG R 43km/h · ⛵ SKIFF B pier',
+    speed: '', barLabel: 'TRAVEL STAMINA', value: p.stamina, max: p.maxStamina,
+  };
+}
+
 export function drawVehicleGauge(ctx, state) {
-  const p = state.player, r = HUD_RECTS.mountGauge;
+  const r = HUD_RECTS.mountGauge, info = vehicleGaugeInfo(state);
   panel(ctx, r, 0.92);
-  text(ctx, p.mounted ? '🦌 EMBER STAG' : '⛵ MIRA’S SKIFF', r.x + 14, r.y + 20, '900 12.5px system-ui', GOLD);
-  text(ctx, `${p.mounted ? 43 : 30} km/h`, r.x + r.w - 14, r.y + 22, '900 20px system-ui', '#fff', 'right');
-  sleekBar(ctx, r.x + 14, r.y + 30, r.w - 28, 12,
-    p.mounted ? 'STAMINA' : 'SAIL WIND',
-    p.stamina, p.maxStamina, '#ff7b3d', '#ffd166');
+  text(ctx, info.title, r.x + 14, r.y + 20, `900 ${info.mode === 'foot' ? 11.5 : 12}px system-ui`, GOLD);
+  text(ctx, info.speed, r.x + r.w - 14, r.y + 22, `900 ${info.mode === 'foot' ? 14 : 20}px system-ui`, '#fff', 'right');
+  sleekBar(ctx, r.x + 14, r.y + 30, r.w - 28, 12, info.barLabel, info.value, info.max, '#ff7b3d', '#ffd166');
 }
 
 function drawControlsHint(ctx, state) {
@@ -639,6 +702,11 @@ function drawQuestLog(ctx, state) {
       '900 12px system-ui', done ? '#57d977' : active ? GOLD : '#64748b');
     if (active) text(ctx, `${Math.min(state.questProgress, q.target)}/${q.target}`, r.x + r.w - 12, yy, '900 12px system-ui', '#8ff0b3', 'right');
   });
+  const activeQuest = QUESTS[state.questIndex];
+  if (activeQuest) {
+    text(ctx, `🎁 REWARD ${activeQuest.rewardShort} · +${activeQuest.xp} XP`,
+      r.x + 14, r.y + r.h - 12, '900 11.5px system-ui', '#9be7ff');
+  }
 }
 
 // --- Big map: gorgeous terrain, biome regions, routes, fast-travel
@@ -660,6 +728,13 @@ function drawBigMap(ctx, state) {
   text(ctx, '🗺 THE SUNKEN LANTERN COAST — WORLD MAP', r.x + 22, r.y + 34, '900 21px system-ui', GOLD);
   text(ctx, `Lantern road ${totalRouteMetres()} m · Harbor → Pinegate → Sunken Crown → Glass Oasis → Mistmarsh · M close`,
     r.x + 22, r.y + 56, 'bold 12.5px system-ui', '#cbd5e1');
+  const skyPill = `${state.clockLabel} · ${state.weatherLabel}${state.weatherEffect ? ' · ' + state.weatherEffect : ''}`;
+  ctx.font = '900 12px system-ui';
+  const skyW = ctx.measureText(skyPill).width + 24;
+  ctx.fillStyle = 'rgba(255,209,102,.16)';
+  roundRect(ctx, r.x + r.w - 22 - skyW, r.y + 16, skyW, 26, 13); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,209,102,.6)'; ctx.lineWidth = 1.4; ctx.stroke();
+  text(ctx, skyPill, r.x + r.w - 22 - skyW / 2, r.y + 33.5, '900 12px system-ui', '#ffe9a8', 'center');
   const mx = r.x + 22, my = r.y + 68, mw = 852, mh = 356;
   const { sx, sy } = drawTerrainMap(ctx, state, mx, my, mw, mh, { big: true });
   ctx.strokeStyle = 'rgba(255,209,102,.8)'; ctx.lineWidth = 2;
@@ -691,6 +766,14 @@ function drawBigMap(ctx, state) {
     text(ctx, l.name, px + w / 2, py + 0.5, '900 12px system-ui', '#ffe9a8', 'center');
   }
   text(ctx, 'YOU', sx(state.player.x), sy(state.player.y) - 24, '900 12px system-ui', '#fff', 'center');
+  // the route, named on the road between Crown and Dunes
+  const routeLabel = '🏮 LANTERN ROAD — ROUTE';
+  ctx.font = '900 10.5px system-ui';
+  const routeW = ctx.measureText(routeLabel).width + 18;
+  ctx.fillStyle = 'rgba(8,14,24,.72)';
+  roundRect(ctx, sx(2050) - routeW / 2, sy(560) + 14, routeW, 20, 10); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,209,102,.7)'; ctx.lineWidth = 1.2; ctx.stroke();
+  text(ctx, routeLabel, sx(2050), sy(560) + 28, '900 10.5px system-ui', '#ffe9a8', 'center');
   // bottom strip: fast-travel nodes + collectible ledger
   const by = my + mh + 16;
   text(ctx, '🏮 FAST TRAVEL', mx, by + 17, '900 12.5px system-ui', GOLD);
@@ -706,6 +789,16 @@ function drawBigMap(ctx, state) {
   text(ctx, `★ COLLECTIBLES — Sun shards ${ledger.shards}/12 · 🏮 Shrines ${ledger.shrines}/5 · Harbor lanterns ${ledger.lanterns}/3 · coast ${ledger.coastLit}% lit`,
     mx, by + 52, '900 13.5px system-ui', '#ffe45e');
   text(ctx, 'Keys 1–5 travel to a lit shrine', mx + mw, by + 52, 'bold 11.5px system-ui', '#94a3b8', 'right');
+  // quest chain with every reward + the two rides, one strip, no clutter
+  ctx.fillStyle = 'rgba(255,209,102,.12)';
+  roundRect(ctx, mx, by + 60, mw, 24, 12); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,209,102,.45)'; ctx.lineWidth = 1.2; ctx.stroke();
+  const chainText = '📜 QUEST CHAIN ' + questChainInfo(state)
+    .map((step) => `${step.n}${step.status === 'done' ? '✓' : step.status === 'active' ? '▶' : '○'} ${step.rewardToken}`)
+    .join(' → ');
+  text(ctx, chainText, mx + 14, by + 76, '900 11px system-ui', '#ffe9a8');
+  text(ctx, '🦌 STAG 43km/h R · ⛵ SKIFF 30km/h B', mx + mw - 14, by + 76,
+    '900 11px system-ui', '#9be7ff', 'right');
   // right column: quest log, legend, NPC memory
   const cx0 = mx + mw + 20, cw = r.x + r.w - 22 - cx0;
   let yy = my + 6;
@@ -714,6 +807,8 @@ function drawBigMap(ctx, state) {
     const done = i < state.questIndex, active = i === state.questIndex;
     text(ctx, `${done ? '✓' : active ? '▶' : '○'} ${q.title}`, cx0, yy + 14, '900 13px system-ui',
       done ? '#57d977' : active ? GOLD : '#64748b');
+    text(ctx, `🎁+${q.coins}●`, cx0 + cw, yy + 14, '900 11px system-ui',
+      done ? '#57d977' : active ? '#9be7ff' : '#64748b', 'right');
     if (active) {
       text(ctx, `${q.detail.split(' (')[0]} (${Math.min(state.questProgress, q.target)}/${q.target})`,
         cx0 + 18, yy + 31, '11.5px system-ui', '#cbd5e1');
@@ -773,12 +868,18 @@ function drawTradePanel(ctx, state, npc) {
     const yy = r.y + 82 + i * 38;
     ctx.fillStyle = 'rgba(255,255,255,.07)'; roundRect(ctx, r.x + 12, yy, r.w - 24, 32, 9); ctx.fill();
     drawItemIcon(ctx, key, r.x + 34, yy + 16);
-    text(ctx, name, r.x + 56, yy + 21, 'bold 13.5px system-ui', '#fff');
+    text(ctx, name, r.x + 56, yy + 16, 'bold 13.5px system-ui', '#fff');
+    const rarity = ITEM_RARITY[key];
+    text(ctx, rarity.toUpperCase(), r.x + 56, yy + 28, '900 8px system-ui',
+      rarity === 'rare' ? '#38bdf8' : rarity === 'uncommon' ? '#57d977' : '#b8c0cc');
     text(ctx, `sell ${tradePrice(npc, key)} ● · ×${state.player.inventory[key] || 0}`,
       r.x + r.w - 22, yy + 21, '900 13px system-ui', '#ffe45e', 'right');
   });
-  const ready = RECIPES.filter((rec) => canCraft(state.player.inventory, rec)).map((rec) => rec.name.replace('Ember ', '').replace('Lantern ', '').replace('Trail ', ''));
-  text(ctx, ready.length ? `🔨 CRAFT ready (C): ${ready.join('·')}` : '🔨 CRAFT: gather herbs/wood/ore first',
-    r.x + 16, r.y + r.h - 30, '900 11.5px system-ui', GOLD);
-  text(ctx, 'Press T again to sell 1 of your best item', r.x + 16, r.y + r.h - 12, 'bold 11px system-ui', '#94a3b8');
+  const craft = craftLineInfo(state.player.inventory);
+  const shortName = craft.recipe.name.replace('Ember ', '').replace('Lantern ', '').replace('Trail ', '');
+  text(ctx, craft.ready
+    ? `🔨 CRAFT C ready: ${shortName} → ${craft.recipe.rarity.toUpperCase()}`
+    : `🔨 CRAFT C: ${shortName} needs ${craftNeedsText(craft.recipe)}`,
+    r.x + 16, r.y + r.h - 26, '900 11px system-ui', GOLD);
+  text(ctx, 'Press T again to sell 1 of your best item', r.x + 16, r.y + r.h - 10, 'bold 11px system-ui', '#94a3b8');
 }

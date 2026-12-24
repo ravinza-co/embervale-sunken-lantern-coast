@@ -1,19 +1,30 @@
 // Day cycle, weather fronts and a tiny WebAudio voice for pickups, swords,
 // lanterns, fishing, the stag and the great bell. No audio files, no network.
 
+// Day-night phase with its gameplay flavour, named in the top bar so the
+// cycle is a system you can read, not just a sky colour.
+export function dayPhase(dayTime) {
+  if (dayTime < 0.18) return { id: 'dawn', label: '🌅 DAWN', effect: 'fish bite' };
+  if (dayTime < 0.55) return { id: 'day', label: '☀ DAY', effect: 'road clear' };
+  if (dayTime < 0.82) return { id: 'dusk', label: '🌇 DUSK', effect: 'lanterns glow' };
+  return { id: 'night', label: '🌙 NIGHT', effect: 'wisps wake' };
+}
+
 export function clockLabel(dayTime) {
   const hours = (6 + dayTime * 18) % 24;
   const hh = Math.floor(hours), mm = Math.floor((hours - hh) * 60);
-  const phase = dayTime < 0.18 ? '🌅 dawn' : dayTime < 0.55 ? '☀ day' : dayTime < 0.82 ? '🌇 dusk' : '🌙 night';
-  return `${phase} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  return `${dayPhase(dayTime).label} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 }
 
+// Weather by biome, with the effect the loop actually applies: pinewood
+// rain regrows ember herbs, dune heat drains a galloping stag faster,
+// marsh mist means wisps. Returns [kind, label, effect].
 export function weatherFor(state) {
   const biome = state.currentBiome || '';
-  if (biome.includes('Mistmarsh')) return ['mist', '🌫 mist'];
-  if (biome.includes('Pinewood') && Math.sin(state.time / 47) > 0.35) return ['rain', '🌧 rain'];
-  if (biome.includes('Dunes')) return ['clear', '☀ hot'];
-  return ['clear', '✨ clear'];
+  if (biome.includes('Mistmarsh')) return ['mist', '🌫 MIST', 'wisps near'];
+  if (biome.includes('Pinewood') && Math.sin(state.time / 47) > 0.35) return ['rain', '🌧 RAIN', 'herbs regrow'];
+  if (biome.includes('Dunes')) return ['clear', '☀ HOT', 'oasis refills'];
+  return ['clear', '✨ CLEAR', dayPhase(state.dayTime ?? 0.34).effect];
 }
 
 let audio = null;

@@ -37,7 +37,8 @@ export function applyStagedShot(state, shot) {
     recordNpcMemory(state.npcs[0], 'gave_fish');
     recordNpcMemory(state.npcs[3], 'lit_lanterns');
     state.questIndex = 2; state.questProgress = 1;
-    state.dayTime = 0.30; state.showMap = true; state.showQuests = true;
+    state.dayTime = 0.30; state.time = 56; // pinewood rain front (herbs regrow)
+    state.showMap = true; state.showQuests = true;
     state.toast = '🗺 Route planned: Pinegate → Sunken Crown → Glass Oasis';
     state.toastTimer = 99;
     state.stag.x = 690; state.stag.y = 1120;
@@ -57,7 +58,7 @@ export function applyStagedShot(state, shot) {
     recordNpcMemory(state.npcs[4], 'fought_near');
     state.questIndex = 2; state.questProgress = 0;
     state.dayTime = 0.42; state.nearNpc = mira; state.showTrade = true; state.showMemoryBoard = true;
-    state.toast = '♥ QUEST COMPLETE: Feed the Harbor — Mira will remember this';
+    state.toast = '♥ QUEST COMPLETE: Feed the Harbor · 🎁 +15 coin — Mira remembers';
     state.toastTimer = 99;
     state.stag.x = 845; state.stag.y = 2095;
     state.npcs[1].x = 905; state.npcs[1].y = 1995; // Bram clear of the roofline

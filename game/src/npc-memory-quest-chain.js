@@ -163,19 +163,33 @@ export function dialogueFor(npc, questIndex) {
   return '“Safe roads, traveller.”';
 }
 
+// Five-quest chain: every step pays coin + XP on top of its story reward,
+// and the HUD chain strip / quest log show that reward before you finish.
 export const QUESTS = [
-  { id: 'lanterns', title: 'Relight the Harbor Lanterns', detail: 'Light 3 lanterns: Pier · Market · Gate', target: 3, reward: 'Mira trusts you · 20 coin' },
-  { id: 'silverfin', title: 'Feed the Harbor', detail: 'Catch 2 silverfin (F at the pier) and bring them to Mira', target: 2, reward: 'Skiff unlocked · Mira Warm' },
-  { id: 'thorns', title: 'Clear the Thorn Sprites', detail: 'Defeat 3 thorn sprites on the Pinegate road (SPACE)', target: 3, reward: 'Pinegate road safe · Elder Sora' },
-  { id: 'tonic', title: 'Craft an Ember Tonic', detail: 'Gather 2 ember herbs + 1 pinewood, craft at a campfire (C)', target: 1, reward: 'Tonic heals 50 · share it' },
-  { id: 'bell', title: 'Ring the Sunken Crown Bell', detail: 'Cross the coast, gather sun shards, ring the bell (E)', target: 1, reward: 'The coast remembers you' },
+  { id: 'lanterns', title: 'Relight the Harbor Lanterns', detail: 'Light 3 lanterns: Pier · Market · Gate', target: 3, coins: 20, xp: 40, reward: 'Mira trusts you · 20 coin', rewardShort: '+20● Mira trusts', rewardToken: '+20● trusts' },
+  { id: 'silverfin', title: 'Feed the Harbor', detail: 'Catch 2 silverfin (F at the pier) and bring them to Mira', target: 2, coins: 15, xp: 40, reward: 'Skiff unlocked · Mira Warm', rewardShort: '⛵ Skiff +15●', rewardToken: '⛵skiff+15●' },
+  { id: 'thorns', title: 'Clear the Thorn Sprites', detail: 'Defeat 3 thorn sprites on the Pinegate road (SPACE)', target: 3, coins: 35, xp: 50, reward: 'Pinegate road safe · Elder Sora', rewardShort: '+35● road safe', rewardToken: '+35● safe' },
+  { id: 'tonic', title: 'Craft an Ember Tonic', detail: 'Gather 2 ember herbs + 1 pinewood, craft at a campfire (C)', target: 1, coins: 10, xp: 40, reward: 'EPIC tonic heals 50 · share it', rewardShort: 'EPIC tonic +10●', rewardToken: 'EPIC+10●' },
+  { id: 'bell', title: 'Ring the Sunken Crown Bell', detail: 'Cross the coast, gather sun shards, ring the bell (E)', target: 1, coins: 60, xp: 80, reward: 'Coast remembers you · +60●', rewardShort: '🔔 +60● remembered', rewardToken: '🔔+60●' },
 ];
 
+// One rarity table for inventory, trade and crafting, so a RARE silverfin
+// and an EPIC tonic read the same everywhere they appear.
+export const ITEM_RARITY = {
+  fish: 'rare', herb: 'uncommon', ore: 'rare', wood: 'common',
+  tonic: 'epic', 'lantern-oil': 'legendary', 'trail-cake': 'uncommon',
+};
+
 export const RECIPES = [
-  { id: 'tonic', name: 'Ember Tonic', icon: '🧪', needs: { herb: 2, wood: 1 }, effect: 'Heal 50' },
-  { id: 'lantern-oil', name: 'Lantern Oil', icon: '🏮', needs: { herb: 1, ore: 1 }, effect: 'Lanterns burn brighter' },
-  { id: 'trail-cake', name: 'Trail Cake', icon: '🍰', needs: { fish: 1, herb: 1 }, effect: 'Stamina full' },
+  { id: 'tonic', name: 'Ember Tonic', icon: '🧪', needs: { herb: 2, wood: 1 }, effect: 'Heal 50', rarity: ITEM_RARITY.tonic },
+  { id: 'lantern-oil', name: 'Lantern Oil', icon: '🏮', needs: { herb: 1, ore: 1 }, effect: 'Lanterns burn brighter', rarity: ITEM_RARITY['lantern-oil'] },
+  { id: 'trail-cake', name: 'Trail Cake', icon: '🍰', needs: { fish: 1, herb: 1 }, effect: 'Stamina full', rarity: ITEM_RARITY['trail-cake'] },
 ];
+
+// "2 herb + 1 wood" — the recipe cost as the hotbar craft line shows it.
+export function craftNeedsText(recipe) {
+  return Object.entries(recipe.needs).map(([k, n]) => `${n} ${k}`).join(' + ');
+}
 
 export function canCraft(inventory, recipe) {
   return Object.entries(recipe.needs).every(([k, n]) => (inventory[k] || 0) >= n);

@@ -5,6 +5,17 @@
 // ground texture, dusk god-rays, early stars, drifting cloud shadows, birds
 // and fireflies. Deterministic hash keeps texture stable between frames and
 // screenshots.
+//
+// v3 world-depth pass (variant A): three readable depth planes in every
+// frame — BACKGROUND: the lantern-whale migration crosses the sky between
+// the far and near ridges (so the near ridge occludes its belly), a dense
+// harbour-town skyline of lit rooftops behind the playable houses, and a
+// bird flock heading for the sun. MIDGROUND: festival sky-lanterns rising
+// over the harbour, their light streaked on the sunset water. FOREGROUND
+// (drawForegroundDepth, after the cast, before the HUD): a pine-branch
+// frame with a hanging lantern top-left, and the sea leviathan's tail
+// breaching in the harbour foreground with splash rings and reflections —
+// the empty sunset water now carries the biggest shape in the shot.
 import { biomeAt } from './world-map-biomes-landmarks.js';
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -46,6 +57,260 @@ function ridgeLine(ctx, offset, baseY, peakMin, peakMax, seed, flatTop) {
   }
   ctx.lineTo(1340, baseY + 30);
   ctx.closePath();
+}
+
+// --- The lantern whale ----------------------------------------------------
+// A sky-whale on its dusk migration, lanterns strung along its belly: the
+// coast's signature creature and the cover's hero shape. It crosses low
+// over the rooftops (drawn in drawScenery): in front of the ridges, town
+// skyline and houses, behind the cast and their name pills — one shape,
+// three depth planes. Slow parallax + a gentle bob
+// keep the composition predictable in every staged shot; the palette
+// follows the day cycle (slate by day, indigo/plum with a sunset rim at
+// dusk, near-black with a moon rim at night).
+export function drawLanternWhale(ctx, state, cam) {
+  const t = state.time;
+  const day = state.dayTime;
+  const warm = Math.max(Math.max(0, 1 - Math.abs(day - 0.76) * 3.6),
+    Math.max(0, 1 - Math.abs(day - 0.1) * 5) * 0.85);
+  const night = Math.min(1, Math.max(0, (day - 0.84) * 5) + Math.max(0, (0.05 - day) * 8));
+  const cx = 500 - (cam.x % 900) * 0.07 + Math.sin(t * 0.16) * 16;
+  const cy = 138 + Math.sin(t * 0.45) * 6;
+  const L = 800; // nose-to-tail length: reads at thumbnail size
+  // near-black indigo: the ridges behind it are mid-purple and the dusk
+  // washes lift everything, so the whale must start almost black to stay
+  // the darkest shape in the sky at thumbnail size
+  const body = night > 0.5 ? '#07061a' : warm > 0.25 ? '#0a0820' : '#1d3850';
+  const belly = night > 0.5 ? '#2c2a5e' : warm > 0.25 ? '#c06a92' : '#b8d8e8';
+  const rim = night > 0.5 ? 'rgba(220,232,255,.85)' : warm > 0.25 ? 'rgba(255,170,90,.95)' : 'rgba(255,255,255,.8)';
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(0.9, 0.9);
+  ctx.rotate(Math.sin(t * 0.45 + 0.6) * 0.018);
+  // tail stock + fluke, swept up behind (left), slow beat
+  const beat = Math.sin(t * 0.9) * 9;
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.moveTo(-L * 0.34, -8);
+  ctx.quadraticCurveTo(-L * 0.44, -26 + beat, -L * 0.50, -38 + beat);
+  ctx.quadraticCurveTo(-L * 0.56, -68 + beat, -L * 0.52, -32 + beat);
+  ctx.quadraticCurveTo(-L * 0.48, -10 + beat, -L * 0.45, 0 + beat);
+  ctx.quadraticCurveTo(-L * 0.52, 28 + beat, -L * 0.54, 54 + beat);
+  ctx.quadraticCurveTo(-L * 0.46, 36 + beat, -L * 0.39, 18);
+  ctx.quadraticCurveTo(-L * 0.34, 10, -L * 0.30, 12);
+  ctx.closePath(); ctx.fill();
+  // dorsal fin on the back, so the silhouette reads whale, not disc
+  ctx.beginPath();
+  ctx.moveTo(-L * 0.10, -66);
+  ctx.quadraticCurveTo(-L * 0.04, -104, L * 0.03, -108);
+  ctx.quadraticCurveTo(L * 0.02, -82, L * 0.07, -64);
+  ctx.quadraticCurveTo(-L * 0.02, -58, -L * 0.10, -66);
+  ctx.closePath(); ctx.fill();
+  // body: blunt rounded head (right, toward the sun), tapering to the tail.
+  // A warm halo silhouette behind it separates the dark body from the
+  // mid-purple ridges at thumbnail size.
+  const bodyPath = (s) => {
+    ctx.beginPath();
+    ctx.moveTo(-L * 0.36 * s, -6 * s);
+    ctx.quadraticCurveTo(-L * 0.18 * s, -68 * s, L * 0.10 * s, -72 * s);
+    ctx.quadraticCurveTo(L * 0.38 * s, -74 * s, L * 0.47 * s, -34 * s);
+    ctx.quadraticCurveTo(L * 0.53 * s, 4 * s, L * 0.44 * s, 34 * s);
+    ctx.quadraticCurveTo(L * 0.30 * s, 68 * s, L * 0.02 * s, 70 * s);
+    ctx.quadraticCurveTo(-L * 0.24 * s, 66 * s, -L * 0.36 * s, 18 * s);
+    ctx.closePath();
+  };
+  ctx.fillStyle = warm > 0.25 ? 'rgba(255,200,130,.58)' : 'rgba(255,255,255,.45)';
+  bodyPath(1.07); ctx.fill();
+  const g = ctx.createLinearGradient(0, -78, 0, 74);
+  g.addColorStop(0, body); g.addColorStop(0.66, body); g.addColorStop(1, belly);
+  ctx.fillStyle = g;
+  bodyPath(1); ctx.fill();
+  // sunset rim light along the back and head
+  ctx.strokeStyle = rim; ctx.lineWidth = 7.5; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-L * 0.34, -12);
+  ctx.quadraticCurveTo(-L * 0.16, -68, L * 0.10, -72);
+  ctx.quadraticCurveTo(L * 0.38, -74, L * 0.47, -34);
+  ctx.stroke();
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-L * 0.50, -38 + beat);
+  ctx.quadraticCurveTo(-L * 0.56, -68 + beat, -L * 0.52, -32 + beat);
+  ctx.stroke();
+  // belly pleats
+  ctx.strokeStyle = 'rgba(20,16,40,.35)'; ctx.lineWidth = 2.6;
+  for (let i = 0; i < 5; i++) {
+    const px = L * (0.02 + i * 0.075);
+    ctx.beginPath();
+    ctx.moveTo(px, 22 + i * 2);
+    ctx.quadraticCurveTo(px + 16, 48, px + 6, 64 - i * 3);
+    ctx.stroke();
+  }
+  // pectoral fin, swept back under the head
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.moveTo(L * 0.18, 44);
+  ctx.quadraticCurveTo(L * 0.02, 104 + Math.sin(t * 0.9 + 1) * 6, -L * 0.13, 112);
+  ctx.quadraticCurveTo(L * 0.0, 70, L * 0.09, 40);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = rim; ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.moveTo(L * 0.18, 44);
+  ctx.quadraticCurveTo(L * 0.02, 104 + Math.sin(t * 0.9 + 1) * 6, -L * 0.13, 112);
+  ctx.stroke();
+  // mouth line + glowing eye
+  ctx.strokeStyle = 'rgba(16,12,34,.55)'; ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(L * 0.50, 12);
+  ctx.quadraticCurveTo(L * 0.38, 30, L * 0.24, 28);
+  ctx.stroke();
+  glow(ctx, L * 0.37, -18, 24, 'rgba(255,209,102,.95)');
+  ctx.fillStyle = '#ffe9a8';
+  ctx.beginPath(); ctx.arc(L * 0.37, -18, 6.4, 0, 6.29); ctx.fill();
+  ctx.fillStyle = '#241a38';
+  ctx.beginPath(); ctx.arc(L * 0.37 + 2.2, -18, 3, 0, 6.29); ctx.fill();
+  // lanterns strung along the belly — the coast lights its whale
+  for (let i = 0; i < 9; i++) {
+    const u = i / 8;
+    const lx = -L * 0.30 + u * L * 0.66;
+    const ly = 60 - Math.sin(u * Math.PI) * 7 + Math.sin(t * 1.7 + i * 1.3) * 2.4;
+    ctx.strokeStyle = 'rgba(20,14,36,.7)'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(lx, ly - 14); ctx.lineTo(lx, ly - 5); ctx.stroke();
+    const c = ['#ffd166', '#ff8fab', '#7fe7dc'][i % 3];
+    glow(ctx, lx, ly + 3, 27, 'rgba(255,196,96,.95)');
+    ctx.fillStyle = c;
+    ctx.beginPath(); ctx.ellipse(lx, ly + 3, 9.5, 12, 0, 0, 6.29); ctx.fill();
+    ctx.strokeStyle = 'rgba(90,40,20,.65)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.ellipse(lx, ly + 3, 4.6, 12, 0, 0, 6.29); ctx.stroke();
+  }
+  // spout: a mist plume with sparkles from the blowhole
+  for (let i = 0; i < 6; i++) {
+    const u = i / 6;
+    const sx = L * 0.30 + Math.sin(t * 1.2 + i) * 6 - u * 26;
+    const sy = -74 - u * 44;
+    const r = 9 + u * 22;
+    const mg = ctx.createRadialGradient(sx, sy, 2, sx, sy, r);
+    mg.addColorStop(0, `rgba(255,240,220,${0.5 - u * 0.34})`);
+    mg.addColorStop(1, 'rgba(255,240,220,0)');
+    ctx.fillStyle = mg;
+    ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.8, 0, 0, 6.29); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// Dense harbour-town skyline behind the playable houses: a second row of
+// rooftops with lit windows and string lights, parallaxing slower than the
+// town you walk through, so the harbour reads as a place with depth, not
+// five houses on a board. Harbour biome only.
+function drawHarbourTownLights(ctx, state, cam, warm, night) {
+  const t = state.time;
+  const baseY = 246;
+  const off = (cam.x * 0.30) % 118;
+  const wall = night > 0.5 ? '#232046' : warm > 0.25 ? '#4a2c4e' : '#5a6b7d';
+  const roof = night > 0.5 ? '#171433' : warm > 0.25 ? '#33203e' : '#43536b';
+  let prevRoof = null;
+  for (let x = -130 - off; x < 1340; x += 118) {
+    const i = Math.floor((x + cam.x * 0.30) / 118);
+    const w = 76 + hash(i * 2.17) * 38;
+    const h = 28 + hash(i * 3.71) * 38;
+    const cx = x + w / 2;
+    ctx.fillStyle = wall;
+    ctx.fillRect(x, baseY - h, w, h + 6);
+    ctx.fillStyle = roof;
+    ctx.beginPath();
+    ctx.moveTo(x - 7, baseY - h + 3); ctx.lineTo(cx, baseY - h - 26 - hash(i * 5.3) * 14);
+    ctx.lineTo(x + w + 7, baseY - h + 3); ctx.closePath(); ctx.fill();
+    if (hash(i * 7.9) > 0.45) ctx.fillRect(cx + w * 0.22, baseY - h - 30, 9, 22); // chimney
+    // lit windows, twinkling gently
+    const cols = 2 + Math.floor(hash(i * 4.3) * 3);
+    for (let cxi = 0; cxi < cols; cxi++) {
+      for (let ryi = 0; ryi < 2; ryi++) {
+        if (hash(i * 11.1 + cxi * 3.7 + ryi * 6.1) < 0.34) continue;
+        const wx = x + 12 + cxi * ((w - 24) / Math.max(1, cols - 1 || 1));
+        const wy = baseY - h + 14 + ryi * 24;
+        const tw = 0.72 + 0.28 * Math.sin(t * 1.4 + i * 2.2 + cxi + ryi * 3);
+        glow(ctx, wx, wy, 13, `rgba(255,196,96,${0.75 * tw})`);
+        ctx.fillStyle = ['#ffd166', '#ffe9a8', '#7fe7dc', '#ff8fab'][(i + cxi + ryi) % 4];
+        ctx.globalAlpha = tw;
+        roundRect(ctx, wx - 4.5, wy - 6, 9, 12, 2); ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+    }
+    // string lights sagging between neighbouring rooftops
+    const peak = [cx, baseY - h - 24];
+    if (prevRoof) {
+      const [px, py] = prevRoof;
+      const mx = (px + peak[0]) / 2, my = Math.max(py, peak[1]) + 26;
+      ctx.strokeStyle = 'rgba(24,16,36,.8)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.quadraticCurveTo(mx, my, peak[0], peak[1]); ctx.stroke();
+      for (let s = 1; s < 8; s++) {
+        const u = s / 8;
+        const qx = (1 - u) * (1 - u) * px + 2 * (1 - u) * u * mx + u * u * peak[0];
+        const qy = (1 - u) * (1 - u) * py + 2 * (1 - u) * u * my + u * u * peak[1];
+        glow(ctx, qx, qy + 5, 12, 'rgba(255,209,102,.9)');
+        ctx.fillStyle = ['#ffd166', '#ff8fab', '#7fe7dc'][s % 3];
+        ctx.beginPath(); ctx.arc(qx, qy + 5, 3.2, 0, 6.29); ctx.fill();
+      }
+    }
+    prevRoof = peak;
+  }
+}
+
+// Festival sky-lanterns rising over the harbour (midground): near ones are
+// big and low, far ones small and high, all drifting up and swaying. They
+// are drawn in the backdrop pass, so the cast and houses pass in front of
+// them; their reflections streak the water in the sparkle pass.
+function drawRisingLanterns(ctx, state, cam, warm, night) {
+  const t = state.time;
+  const strength = night > 0.5 ? 1 : warm > 0.25 ? 1 : 0.45;
+  const colors = ['#ff6b4a', '#ffd166', '#ff8fab', '#7fe7dc', '#cdb4ff'];
+  for (let i = 0; i < 44; i++) {
+    const depth = hash(i * 3.13); // 0 far .. 1 near
+    const rise = (hash(i * 7.77) * 420 + t * (9 + depth * 13)) % 420;
+    const x = ((hash(i * 5.41) * 1420 - cam.x * (0.05 + depth * 0.16)) % 1420 + 1420) % 1420 - 70
+      + Math.sin(t * 0.8 + i * 1.9) * (4 + depth * 7);
+    const y = 448 - rise;
+    if (y < 92) continue; // keep the toast band clear
+    const s = 4.5 + depth * 13;
+    const c = colors[i % 5];
+    ctx.globalAlpha = (0.35 + depth * 0.65) * strength;
+    glow(ctx, x, y, s * 2.6, 'rgba(255,190,96,.85)');
+    ctx.fillStyle = c;
+    ctx.beginPath(); ctx.ellipse(x, y, s * 0.78, s, 0, 0, 6.29); ctx.fill();
+    ctx.strokeStyle = 'rgba(90,40,20,.55)'; ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.ellipse(x, y, s * 0.36, s, 0, 0, 6.29); ctx.stroke();
+    ctx.fillStyle = 'rgba(58,38,20,.9)';
+    ctx.fillRect(x - s * 0.4, y - s - 2.4, s * 0.8, 3);
+    ctx.fillRect(x - s * 0.4, y + s - 0.6, s * 0.8, 3);
+    ctx.fillStyle = '#fff3c4';
+    ctx.beginPath(); ctx.arc(x, y + s * 0.25, Math.max(1.6, s * 0.2), 0, 6.29); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+// A bird flock in V formation crossing toward the sun, silhouetted against
+// the whale and ridges — small shapes, big depth cue.
+function drawBirdFlock(ctx, state, cam, warm, night) {
+  const t = state.time;
+  const leadX = ((t * 26 + 1080 - cam.x * 0.05) % 1700 + 1700) % 1700 - 260;
+  const leadY = 110 + Math.sin(t * 0.5) * 8;
+  ctx.strokeStyle = night > 0.5 ? 'rgba(16,18,44,.9)' : 'rgba(36,26,52,.88)';
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 11; i++) {
+    const side = i === 0 ? 0 : (i % 2 ? 1 : -1);
+    const rank = Math.ceil(i / 2);
+    const bx = leadX - rank * 34;
+    const by = leadY + side * rank * 11 + Math.sin(t * 2 + i) * 3;
+    if (bx < -40 || bx > 1100 || by < 96) continue; // clear of toast/minimap
+    const s = 13 - rank * 0.7;
+    const flap = Math.sin(t * 8 + i * 1.4) * s * 0.42;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(bx - s, by + flap);
+    ctx.quadraticCurveTo(bx - s * 0.35, by - s * 0.4, bx, by);
+    ctx.quadraticCurveTo(bx + s * 0.35, by - s * 0.4, bx + s, by + flap);
+    ctx.stroke();
+  }
 }
 
 export function drawVistaBackdrop(ctx, state, cam) {
@@ -113,6 +378,12 @@ export function drawVistaBackdrop(ctx, state, cam) {
       ctx.beginPath(); ctx.moveTo(px, py - hgt); ctx.lineTo(px - 10, py); ctx.lineTo(px + 10, py); ctx.closePath(); ctx.fill();
     }
   }
+  // (the lantern whale itself is drawn in drawScenery, in front of the
+  // ridges/town/houses but behind the cast and their name pills)
+  // harbour depth: lit town skyline + rising festival lanterns + flock
+  if (biome === 'harbor') drawHarbourTownLights(ctx, state, cam, warm, night);
+  if (biome === 'harbor' || biome === 'marsh') drawRisingLanterns(ctx, state, cam, warm, night);
+  drawBirdFlock(ctx, state, cam, warm, night);
   // mist where horizon meets ground, so the seam reads as distance
   const mist = ctx.createLinearGradient(0, horizon - 26, 0, horizon + 74);
   mist.addColorStop(0, 'rgba(255,214,170,0)');
@@ -222,6 +493,13 @@ export function drawWaterSparkleFoamReflections(ctx, state, cam, pools) {
   };
   for (const l of state.lanterns || []) if (l.lit) streak(l.x, Math.max(l.y + 70, 2190), 150, 15);
   streak(300, 2210, 190, 20); // Widow Lighthouse lamp on the water
+  // town windows + rising festival lanterns, streaked across the whole bay
+  if (dusk > 0.15) {
+    for (let i = 0; i < 30; i++) {
+      const wx = 90 + hash(i * 6.83) * 1120;
+      streak(wx, 2206 + hash(i * 9.17) * 60, 110 + hash(i * 4.51) * 110, 7 + hash(i * 2.93) * 9);
+    }
+  }
 }
 
 export function drawLandmarkSpectacle(ctx, state, cam) {
@@ -346,7 +624,7 @@ export function drawDuskGodRaysStarsMotes(ctx, state) {
   const warm = Math.max(dusk, dawn * 0.8);
   if (warm > 0.03) {
     const g = ctx.createLinearGradient(1280, 0, 0, 720);
-    g.addColorStop(0, `rgba(255,140,66,${0.34 * warm})`);
+    g.addColorStop(0, `rgba(255,140,66,${0.26 * warm})`);
     g.addColorStop(0.45, `rgba(255,90,120,${0.16 * warm})`);
     g.addColorStop(1, 'rgba(70,40,120,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, 1280, 720);
@@ -406,5 +684,206 @@ export function drawDuskGodRaysStarsMotes(ctx, state) {
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.29); ctx.fill();
     ctx.fillStyle = `rgba(255,252,235,${pulse})`;
     ctx.beginPath(); ctx.arc(x, y, 1.9, 0, 6.29); ctx.fill();
+  }
+}
+
+// --- Foreground depth -----------------------------------------------------
+// Drawn after the cast and before the HUD (see main loop), so these shapes
+// frame the scene from in FRONT of the playable plane while every HUD label
+// still lands on top of them. Two pieces:
+//  1. The sea leviathan's tail breaching in the harbour foreground — a
+//     world-anchored creature in the bay (975, 2345) whose fluke, splash
+//     rings and reflection fill the sunset water that used to sit empty.
+//  2. A pine branch reaching in from the top-left with a hanging lantern,
+//     the classic foreground frame (skipped over the dunes/crown, where a
+//     pine branch would make no sense).
+export function drawForegroundDepth(ctx, state, cam) {
+  const t = state.time;
+  const day = state.dayTime;
+  const dusk = Math.max(0, 1 - Math.abs(day - 0.76) * 3.6);
+  const night = Math.min(1, Math.max(0, (day - 0.84) * 5) + Math.max(0, (0.05 - day) * 8));
+  const biome = biomeAt(state.player.x, state.player.y).id;
+
+  // 1) Leviathan tail breach, anchored in the harbour bay.
+  const bx = 975 - cam.x, by = 2345 - cam.y;
+  if (bx > -260 && bx < 1540 && by > 240 && by < 980) {
+    const bob = Math.sin(t * 0.7) * 9;
+    const sway = Math.sin(t * 0.55 + 1.2) * 14;
+    const skin = night > 0.5 ? '#1d2046' : dusk > 0.2 ? '#3a2a56' : '#2e5a74';
+    const skinLight = night > 0.5 ? '#34356e' : dusk > 0.2 ? '#6e4468' : '#4a86a4';
+    const rim = night > 0.5 ? 'rgba(220,232,255,.8)' : dusk > 0.2 ? 'rgba(255,176,96,.95)' : 'rgba(255,255,255,.75)';
+    // reflection: a dark wobbling echo + gold streaks under the fluke
+    ctx.fillStyle = 'rgba(28,24,58,.34)';
+    ctx.beginPath();
+    ctx.ellipse(bx + sway * 0.4, by + 34, 118, 20, 0, 0, 6.29); ctx.fill();
+    for (let i = 0; i < 8; i++) {
+      const u = i / 8, yy = by + 16 + u * 92;
+      const wob = Math.sin(t * 2.4 + i * 1.8) * (4 + u * 12);
+      const half = (26 + u * 62) * (0.55 + hash(i * 4.7 + 9) * 0.7);
+      ctx.strokeStyle = `rgba(255,205,100,${0.8 * (1 - u * 0.72)})`;
+      ctx.lineWidth = 4 - u * 1.8; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(bx + wob - half, yy); ctx.lineTo(bx + wob + half, yy); ctx.stroke();
+    }
+    // splash rings spreading from the breach
+    for (let i = 0; i < 3; i++) {
+      const u = ((t * 0.22 + i / 3) % 1);
+      ctx.strokeStyle = `rgba(255,244,220,${0.75 * (1 - u)})`;
+      ctx.lineWidth = 4.5 - u * 2.6;
+      ctx.beginPath();
+      ctx.ellipse(bx, by + 6, 46 + u * 150, 11 + u * 34, 0, 0, 6.29);
+      ctx.stroke();
+    }
+    // tail stock rising out of the water in an S-curve, thick at the base
+    const tipX = bx + sway, tipY = by - 152 + bob;
+    const g = ctx.createLinearGradient(bx - 52, by, tipX + 40, tipY);
+    g.addColorStop(0, skinLight); g.addColorStop(0.55, skin); g.addColorStop(1, skin);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(bx - 54, by + 16);
+    ctx.quadraticCurveTo(bx - 46 + sway * 0.3, by - 62 + bob * 0.5, tipX - 34, tipY + 34);
+    ctx.quadraticCurveTo(tipX - 18, tipY + 14, tipX - 8, tipY + 10);
+    ctx.lineTo(tipX + 12, tipY + 10);
+    ctx.quadraticCurveTo(tipX + 30, tipY + 26, bx + 40 + sway * 0.3, by - 58 + bob * 0.5);
+    ctx.quadraticCurveTo(bx + 54, by - 6, bx + 56, by + 16);
+    ctx.quadraticCurveTo(bx, by + 34, bx - 54, by + 16);
+    ctx.closePath(); ctx.fill();
+    // wet highlight stripe down the sun side of the stock
+    ctx.strokeStyle = rim; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(bx + 40, by - 2);
+    ctx.quadraticCurveTo(bx + 34 + sway * 0.3, by - 62 + bob * 0.5, tipX + 16, tipY + 18);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,240,220,.35)'; ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.moveTo(bx - 16, by + 4);
+    ctx.quadraticCurveTo(bx - 20 + sway * 0.3, by - 66 + bob * 0.5, tipX - 20, tipY + 30);
+    ctx.stroke();
+    // glowing spots down the stock, like the sky-whale's lanterns
+    for (let i = 0; i < 5; i++) {
+      const u = i / 4;
+      const sx = bx + sway * u + Math.sin(u * 5.2) * 13;
+      const sy = by - 16 - u * 112 + bob * u;
+      glow(ctx, sx, sy, 19, 'rgba(255,196,96,.9)');
+      ctx.fillStyle = '#ffd166';
+      ctx.beginPath(); ctx.arc(sx, sy, 4.6 - u * 1.1, 0, 6.29); ctx.fill();
+    }
+    // the fluke: two swept-up crescent lobes with a deep centre notch,
+    // rim-lit along the top edge — a whale tail, not an umbrella
+    ctx.fillStyle = skin;
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY + 26);
+    ctx.quadraticCurveTo(tipX - 52, tipY - 26 + bob * 0.4, tipX - 124, tipY - 72 + bob * 0.4);
+    ctx.quadraticCurveTo(tipX - 128, tipY - 30 + bob * 0.4, tipX - 84, tipY - 2);
+    ctx.quadraticCurveTo(tipX - 40, tipY + 16, tipX, tipY + 8);
+    ctx.quadraticCurveTo(tipX + 42, tipY + 14, tipX + 86, tipY - 4);
+    ctx.quadraticCurveTo(tipX + 130, tipY - 28 + bob * 0.4, tipX + 126, tipY - 68 + bob * 0.4);
+    ctx.quadraticCurveTo(tipX + 54, tipY - 28 + bob * 0.4, tipX, tipY + 26);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = rim; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(tipX - 124, tipY - 72 + bob * 0.4);
+    ctx.quadraticCurveTo(tipX - 52, tipY - 26 + bob * 0.4, tipX, tipY + 24);
+    ctx.quadraticCurveTo(tipX + 54, tipY - 28 + bob * 0.4, tipX + 126, tipY - 68 + bob * 0.4);
+    ctx.stroke();
+    // fluke underside shading so the lobes read as curved, not flat
+    ctx.strokeStyle = 'rgba(16,12,38,.45)'; ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(tipX - 84, tipY - 2);
+    ctx.quadraticCurveTo(tipX - 40, tipY + 14, tipX, tipY + 8);
+    ctx.quadraticCurveTo(tipX + 42, tipY + 12, tipX + 86, tipY - 4);
+    ctx.stroke();
+    // water sheeting off the fluke edges + spray droplets
+    ctx.strokeStyle = 'rgba(255,246,224,.85)'; ctx.lineWidth = 3;
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        const dx = tipX + s * (52 + i * 26);
+        const dy = tipY - 6 + i * 3 + bob * 0.4;
+        const len = 20 + hash(i * 3.3 + s) * 30 + Math.sin(t * 3 + i) * 5;
+        ctx.beginPath(); ctx.moveTo(dx, dy); ctx.lineTo(dx + s * 3, dy + len); ctx.stroke();
+      }
+    }
+    ctx.fillStyle = 'rgba(255,250,232,.95)';
+    for (let i = 0; i < 26; i++) {
+      const a = hash(i * 7.31) * 6.28;
+      const r = 30 + hash(i * 3.97) * 96;
+      const dx = bx + Math.cos(a) * r;
+      const dy = by - Math.abs(Math.sin(a)) * (26 + hash(i * 5.13) * 62) + Math.sin(t * 2.6 + i * 2.1) * 4;
+      ctx.beginPath(); ctx.arc(dx, dy, 1.8 + hash(i * 9.7) * 2.6, 0, 6.29); ctx.fill();
+    }
+    // foam collar where the stock meets the sea
+    ctx.fillStyle = 'rgba(255,248,230,.92)';
+    for (let i = 0; i < 9; i++) {
+      const fx = bx - 62 + i * 15.5 + Math.sin(t * 2.2 + i * 1.7) * 4;
+      ctx.beginPath();
+      ctx.ellipse(fx, by + 12 + Math.sin(i * 2.4) * 5, 15, 6.5, 0, 0, 6.29);
+      ctx.fill();
+    }
+  }
+
+  // 2) Pine-branch foreground frame, top-left, with a hanging lantern.
+  if (biome !== 'dunes' && biome !== 'crown') {
+    const swayB = Math.sin(t * 0.8) * 3;
+    const bark = night > 0.5 ? '#141230' : dusk > 0.2 ? '#2c1e3e' : '#274435';
+    const needle = night > 0.5 ? '#14213a' : dusk > 0.2 ? '#1d3529' : '#1a5c3c';
+    const needleLit = dusk > 0.2 ? 'rgba(255,170,100,.55)' : 'rgba(255,255,255,.35)';
+    ctx.strokeStyle = bark; ctx.lineCap = 'round';
+    ctx.lineWidth = 17;
+    ctx.beginPath();
+    ctx.moveTo(-26, 34);
+    ctx.quadraticCurveTo(96, 58 + swayB, 238, 104 + swayB);
+    ctx.stroke();
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.moveTo(52, 48 + swayB * 0.5);
+    ctx.quadraticCurveTo(150, 44 + swayB, 252, 66 + swayB);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(96, 64 + swayB);
+    ctx.quadraticCurveTo(168, 96 + swayB, 206, 142 + swayB);
+    ctx.stroke();
+    // needle clusters: layered dark fans with a warm lit edge
+    const clusters = [
+      [26, 50, 46], [96, 58, 56], [172, 80, 60], [238, 102, 50],
+      [142, 50, 44], [222, 66, 42], [190, 130, 40], [68, 78, 42],
+    ];
+    for (const [cx, cy, r] of clusters) {
+      ctx.fillStyle = needle;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + swayB, r, r * 0.42, 0.35, 0, 6.29);
+      ctx.fill();
+      ctx.strokeStyle = needleLit; ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(cx + 4, cy + swayB - 3, r * 0.92, r * 0.38, 0.35, Math.PI * 1.05, Math.PI * 1.85);
+      ctx.stroke();
+      ctx.strokeStyle = needle; ctx.lineWidth = 2.6;
+      for (let i = 0; i < 7; i++) {
+        const a = 0.5 + i * 0.34;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + swayB);
+        ctx.lineTo(cx + Math.cos(a) * r * 1.04, cy + swayB + Math.sin(a) * r * 0.5);
+        ctx.stroke();
+      }
+    }
+    // hanging festival lantern from the branch tip, swinging gently
+    const hx = 232 + Math.sin(t * 1.1) * 7, hy = 168 + swayB;
+    ctx.strokeStyle = 'rgba(24,16,36,.9)'; ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(238, 104 + swayB);
+    ctx.quadraticCurveTo(236, 138 + swayB, hx, hy - 26);
+    ctx.stroke();
+    glow(ctx, hx, hy, 58, 'rgba(255,196,96,.95)');
+    ctx.fillStyle = '#e8483f';
+    ctx.beginPath(); ctx.ellipse(hx, hy, 21, 26, 0, 0, 6.29); ctx.fill();
+    ctx.strokeStyle = 'rgba(120,30,24,.8)'; ctx.lineWidth = 2;
+    for (const f of [-0.62, -0.3, 0, 0.3, 0.62]) {
+      ctx.beginPath(); ctx.ellipse(hx, hy, Math.abs(f) * 21 + 1.5, 26, 0, 0, 6.29); ctx.stroke();
+    }
+    ctx.fillStyle = '#3a2a1c';
+    ctx.fillRect(hx - 10, hy - 31, 20, 6);
+    ctx.fillRect(hx - 10, hy + 25, 20, 6);
+    ctx.fillStyle = '#ffe9a8';
+    ctx.beginPath(); ctx.arc(hx, hy + 4, 6.5, 0, 6.29); ctx.fill();
+    ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(hx, hy + 31); ctx.lineTo(hx + Math.sin(t * 1.1 + 0.7) * 5, hy + 52); ctx.stroke();
   }
 }
