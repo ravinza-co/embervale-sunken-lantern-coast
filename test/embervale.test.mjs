@@ -15,6 +15,7 @@ import {
 } from '../game/src/npc-memory-quest-chain.js';
 import { applyStagedShot } from '../game/src/staged-screenshot-scenes.js';
 import { dayPhase, weatherFor } from '../game/src/sound-daycycle-weather.js';
+import { whaleLayout } from '../game/src/spectacle-bunting-palms-godrays.js';
 import {
   applySave, createPlayer, damagePlayer, gainXp, healPlayer, movePlayer,
   serializeSave, useTonic,
@@ -421,4 +422,16 @@ test('C5 systems: compass ribbon, quest beacon, reputation, discovery, elite', (
   assert.equal(reputationInfo(mount.npcs).tier, 'Coast Family');
   const map = applyStagedShot(fake(), 'mapquest');
   assert.equal(discoveryInfo(map.discoveredLandmarks, 8).count, 5);
+});
+
+test('v6 whale fits whole inside the free centre window', () => {
+  for (const camX of [0, 150, 900, 2000, 2800]) {
+    for (const time of [0, 3, 9]) {
+      const w = whaleLayout({ time }, { x: camX });
+      assert.ok(w.left >= 420, `tail clear of dialogue panel: ${w.left}`);
+      assert.ok(w.right <= 990, `nose clear of right column: ${w.right}`);
+      assert.ok(w.top >= 82, `back below toast: ${w.top}`);
+      assert.ok(w.L >= 340 && w.L <= 430, 'hero size, not a blimp');
+    }
+  }
 });

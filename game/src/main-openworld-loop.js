@@ -378,7 +378,7 @@ function render() {
       drawCharacter(ctx, npc.x - cam.x, npc.y - cam.y, {
         color: npc.color, hat: npc.hat, facing: p.x >= npc.x ? 1 : -1,
         walkPhase: state.time * 2 + npc.x, moving: false,
-        scale: npc.id === 'mira' ? 1.92 : state.nearNpc === npc ? 1.66 : 1.5,
+        scale: npc.id === 'mira' ? 2.06 : state.nearNpc === npc ? 1.74 : 1.56,
         kind: npc.id === 'mira' ? 'mira' : 'npc', lantern: npc.id === 'mira',
       });
       // Vista rule (variant A): in staged scenes only the person in
@@ -394,7 +394,7 @@ function render() {
         const label = state.nearNpc === npc
           ? `${shortName(npc)} · ${npc.mood} ${heartsText(npc)}`
           : `${shortName(npc)} · ${npc.mood}${npc.memory.length ? ' ' + heartsText(npc) : ''}`;
-        labelPill(ctx, npc.x - cam.x, npc.y - cam.y - (npc.id === 'mira' ? 190 : state.nearNpc === npc ? 172 : 158), label, npc.mood.includes('Trusted') ? '#8ff0b3' : '#fff');
+        labelPill(ctx, npc.x - cam.x, npc.y - cam.y - (npc.id === 'mira' ? 204 : state.nearNpc === npc ? 180 : 164), label, npc.mood.includes('Trusted') ? '#8ff0b3' : '#fff');
         if (state.speechNpc === npc && state.speechLines) {
           drawSpeechBubble(ctx, npc.x - cam.x + 44, npc.y - cam.y - 222, state.speechLines);
         }
@@ -415,9 +415,9 @@ function render() {
       drawCompanionCat(ctx, p.x - cam.x - p.facing * 84, p.y - cam.y + 38, p.facing, state.time);
       drawCharacter(ctx, p.x - cam.x, p.y - cam.y, {
         color: '#2e8fb8', hat: '#173f5f', facing: p.facing, walkPhase: p.walkPhase,
-        moving: p.moving, scale: 1.98, lantern: true, sword: false, kind: 'player', hurt: p.hurtTimer > 0,
+        moving: p.moving, scale: 2.12, lantern: true, sword: false, kind: 'player', hurt: p.hurtTimer > 0,
       });
-      labelPill(ctx, p.x - cam.x, p.y - cam.y - 196, 'YOU · Lv ' + p.level, '#ffe45e');
+      labelPill(ctx, p.x - cam.x, p.y - cam.y - 210, 'YOU · Lv ' + p.level, '#ffe45e');
       if (p.attackTimer > 0.18) {
         ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 7; ctx.lineCap = 'round';
         ctx.beginPath();

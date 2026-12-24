@@ -59,7 +59,7 @@ export const HUD_RECTS = {
 const INK = 'rgba(8,14,24,.88)';
 const GOLD = '#ffd166';
 
-function panel(ctx, r, alpha = 0.88, radius = 14) {
+function panel(ctx, r, alpha = 0.84, radius = 14) { // v6: lighter glass, world shows through
   ctx.fillStyle = `rgba(8,14,24,${alpha})`;
   roundRect(ctx, r.x, r.y, r.w, r.h, radius); ctx.fill();
   ctx.strokeStyle = 'rgba(255,209,102,.55)'; ctx.lineWidth = 1.6; ctx.stroke();

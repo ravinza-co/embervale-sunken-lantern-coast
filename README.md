@@ -133,13 +133,20 @@ your progress autosaves in the browser.
   NEW LANDMARK DISCOVERED toast and an elite health bar name every system
   in frame.
 
+- **v6 readable whale + bigger cast** — the lantern whale now fits whole
+  inside the free centre window (tail, dorsal fin, star-spotted indigo
+  back, cream belly, belly lanterns, glowing eye) instead of reading as a
+  dark blimp cropped by the HUD columns; layout is exported and tested.
+  Mira and the player are larger, HUD glass is lighter so the world shows
+  through, fireworks and the orb trail sit inside the sky gap.
+
 ## Tests
 
 ```sh
 node --test test/embervale.test.mjs
 ```
 
-20 tests: world shape, map systems, deterministic scatter, NPC memory
+21 tests: world shape, map systems, deterministic scatter, NPC memory
 (mood, badge, dialogue, prices, hearts/perks/gossip, deed→consequence
 cards, hero hearts/tier-progress read-out), quest chain + per-step
 rewards, crafting, movement/sprint/mount/wading, health/tonic/XP, save
@@ -148,7 +155,8 @@ quest-tracker distance/bearing/reward, rarity table + craft line,
 mount/skiff gauge + day-night/weather effects, v4 gauge tiers / rarity
 pips / reward pill / ride pills, and every staged screenshot heroing
 NPC memory with speech and a live board, plus v5 compass ribbon /
-quest beacon / reputation factions / discovery XP / elite bar.
+quest beacon / reputation factions / discovery XP / elite bar, plus
+v6 whale layout fitting the centre window.
 
 ## Entry
 

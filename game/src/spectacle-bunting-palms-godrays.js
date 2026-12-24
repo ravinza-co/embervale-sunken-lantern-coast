@@ -78,15 +78,29 @@ function ridgeLine(ctx, offset, baseY, peakMin, peakMax, seed, flatTop) {
 // harbour, and its lantern-light shimmering in a reflection column on
 // the sunset water. All of it is drawn in the scenery pass, so the cast,
 // name pills and every HUD panel still land on top.
+// v6: the v5 whale (L=545) read as a dark blimp cropped by both HUD
+// columns — tail and head hidden, no whale silhouette at thumbnail size.
+// Layout is now exported + tested: the WHOLE whale (tail fluke to nose,
+// dorsal fin to belly lanterns) fits the free centre window x 420..990,
+// below the toast, so it reads as a whale in one glance.
+export function whaleLayout(state, cam) {
+  const cx = 706 - (cam.x % 900) * 0.02 + Math.sin(state.time * 0.16) * 6;
+  const cy = 184 + Math.sin(state.time * 0.45) * 4;
+  const L = 368; // nose-to-tail, fully inside the centre window
+  return {
+    cx, cy, L,
+    left: cx - L * 0.58, right: cx + L * 0.54,
+    top: cy - 92, bottom: cy + 86,
+  };
+}
+
 export function drawLanternWhale(ctx, state, cam) {
   const t = state.time;
   const day = state.dayTime;
   const warm = Math.max(Math.max(0, 1 - Math.abs(day - 0.76) * 3.6),
     Math.max(0, 1 - Math.abs(day - 0.1) * 5) * 0.85);
   const night = Math.min(1, Math.max(0, (day - 0.84) * 5) + Math.max(0, (0.05 - day) * 8));
-  const cx = 712 - (cam.x % 900) * 0.04 + Math.sin(t * 0.16) * 10;
-  const cy = 164 + Math.sin(t * 0.45) * 5;
-  const L = 545; // nose-to-tail: fills the centre window, hides under no panel
+  const { cx, cy, L } = whaleLayout(state, cam);
   const festive = Math.max(warm, night);
   const orbColors = ['#ffd166', '#ff8fab', '#7fe7dc', '#fff3c4'];
   if (festive > 0.2) {
@@ -106,7 +120,7 @@ export function drawLanternWhale(ctx, state, cam) {
     }
     // orb trail arcing in behind the tail: the whale's wake in the sky
     const trailPt = (u) => {
-      const x0 = cx - 500, y0 = cy + 150, x1 = cx - 420, y1 = cy - 96;
+      const x0 = cx - 268, y0 = cy + 118, x1 = cx - 262, y1 = cy - 84;
       const x2 = cx - L * 0.52, y2 = cy - 16;
       return [(1 - u) * (1 - u) * x0 + 2 * (1 - u) * u * x1 + u * u * x2,
         (1 - u) * (1 - u) * y0 + 2 * (1 - u) * u * y1 + u * u * y2];
@@ -132,7 +146,7 @@ export function drawLanternWhale(ctx, state, cam) {
     }
     // festival fireworks in the two sky gaps flanking the whale: full
     // bursts with drooping spark trails, twinkling rather than fading out
-    for (const [fx, fy, fr, seed] of [[cx - 258, cy - 74, 56, 0], [cx + 250, cy - 66, 60, 3.1]]) {
+    for (const [fx, fy, fr, seed] of [[cx - 238, cy - 70, 44, 0], [cx + 236, cy - 62, 46, 3.1]]) {
       glow(ctx, fx, fy, fr * 1.25, 'rgba(255,209,102,.55)');
       for (let i = 0; i < 22; i++) {
         const a = (i / 22) * 6.283 + seed;
@@ -173,29 +187,31 @@ export function drawLanternWhale(ctx, state, cam) {
   // near-black indigo: the ridges behind it are mid-purple and the dusk
   // washes lift everything, so the whale must start almost black to stay
   // the darkest shape in the sky at thumbnail size
-  const body = night > 0.5 ? '#07061a' : warm > 0.25 ? '#0a0820' : '#1d3850';
-  const belly = night > 0.5 ? '#2c2a5e' : warm > 0.25 ? '#8a4a72' : '#b8d8e8';
+  // v6: indigo-violet, not near-black — the body must separate from the
+  // dark rooftops below and still read against the sunset sky above
+  const body = night > 0.5 ? '#1a1745' : warm > 0.25 ? '#2b1e5e' : '#2a5a7e';
+  const belly = night > 0.5 ? '#5e4a8a' : warm > 0.25 ? '#e88ca0' : '#cfe8f2';
   const rim = night > 0.5 ? 'rgba(220,232,255,.85)' : warm > 0.25 ? 'rgba(255,170,90,.95)' : 'rgba(255,255,255,.8)';
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.scale(1, 0.88);
-  ctx.rotate(-0.045 + Math.sin(t * 0.45 + 0.6) * 0.018); // arcing up toward the sun
+  ctx.scale(1, 0.74); // v6 slimmer: whale, not balloon
+  ctx.rotate(-0.085 + Math.sin(t * 0.45 + 0.6) * 0.018); // arcing up toward the sun
   // tail stock + fluke, swept up behind (left), slow beat
   const beat = Math.sin(t * 0.9) * 9;
   ctx.fillStyle = body;
   ctx.beginPath();
   ctx.moveTo(-L * 0.34, -8);
   ctx.quadraticCurveTo(-L * 0.44, -30 + beat, -L * 0.51, -46 + beat);
-  ctx.quadraticCurveTo(-L * 0.58, -86 + beat, -L * 0.53, -36 + beat);
+  ctx.quadraticCurveTo(-L * 0.62, -104 + beat, -L * 0.54, -38 + beat);
   ctx.quadraticCurveTo(-L * 0.48, -10 + beat, -L * 0.45, 0 + beat);
-  ctx.quadraticCurveTo(-L * 0.53, 34 + beat, -L * 0.55, 68 + beat);
+  ctx.quadraticCurveTo(-L * 0.56, 40 + beat, -L * 0.58, 86 + beat);
   ctx.quadraticCurveTo(-L * 0.46, 36 + beat, -L * 0.39, 18);
   ctx.quadraticCurveTo(-L * 0.34, 10, -L * 0.30, 12);
   ctx.closePath(); ctx.fill();
   // dorsal fin on the back, so the silhouette reads whale, not disc
   ctx.beginPath();
   ctx.moveTo(-L * 0.12, -64);
-  ctx.quadraticCurveTo(-L * 0.05, -98, L * 0.02, -100);
+  ctx.quadraticCurveTo(-L * 0.05, -122, L * 0.03, -124);
   ctx.quadraticCurveTo(L * 0.02, -80, L * 0.07, -62);
   ctx.quadraticCurveTo(-L * 0.02, -58, -L * 0.10, -66);
   ctx.closePath(); ctx.fill();
@@ -218,6 +234,20 @@ export function drawLanternWhale(ctx, state, cam) {
   g.addColorStop(0, body); g.addColorStop(0.8, body); g.addColorStop(1, belly);
   ctx.fillStyle = g;
   bodyPath(1); ctx.fill();
+  // v6: pale star-spots scattered along the back — a patterned sky-whale,
+  // never a plain dark balloon; clipped to the body silhouette
+  ctx.save(); bodyPath(1); ctx.clip();
+  for (let i = 0; i < 22; i++) {
+    const sx = -L * 0.30 + hash(i * 3.17 + 5) * L * 0.72;
+    const sy = -58 + hash(i * 5.71 + 9) * 62;
+    const sr = 2.2 + hash(i * 7.3) * 4.2;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(255,209,102,.85)' : 'rgba(190,220,255,.75)';
+    ctx.beginPath(); ctx.arc(sx, sy, sr, 0, 6.29); ctx.fill();
+  }
+  // cream belly band so the underside reads against the rooftops
+  ctx.fillStyle = 'rgba(255,226,196,.55)';
+  ctx.beginPath(); ctx.ellipse(L * 0.08, 66, L * 0.34, 26, 0, 0, 6.29); ctx.fill();
+  ctx.restore();
   // sunset rim light along the back and head
   ctx.strokeStyle = rim; ctx.lineWidth = 7.5; ctx.lineCap = 'round';
   ctx.beginPath();
